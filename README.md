@@ -1,20 +1,22 @@
 # LumaForge
 
-LumaForge is a browser-local design studio for a wall-mounted, single-emitter projection lamp. Choose a pattern, inspect its prediction on the wall, configure a round or rounded-square housing, and export printable parts. The optical solver casts shadows from the same indexed triangles used for STL and 3MF export.
+LumaForge is a browser-local design studio for a wall-mounted, single-emitter projection lamp. New lamps project through patterned openings around the sidewall. Choose a pattern, inspect its prediction on the wall, configure a round or rounded-square housing, and export printable parts. The optical solver casts shadows from the same indexed triangles used for STL and 3MF export.
 
 ![LumaForge optical workspace](docs/screenshots/desktop.png)
 
 ## Open the studio
 
-LumaForge is a responsive web app. Open the hosted site in a phone, tablet or desktop browser. On a phone, tap **Adjust** to open the bottom sheet and pinch the viewport to zoom. On desktop, the inspector stays beside the viewport.
+Open the [live studio](https://tiltedhome.github.io/lumaforge/) in a phone, tablet or desktop browser. On a phone, tap **Adjust** to open the bottom sheet and pinch the viewport to zoom. On desktop, the inspector stays beside the viewport.
 
 The web distribution serves `index.html` at its root. For a local preview, serve the repository with `python3 -m http.server 3000` and open it on that computer at `http://localhost:3000/`. A separate single-file edition, `lumaforge-offline.html`, is available for desktop use without a server. The static site supports repository subpaths. The application has no runtime package downloads, backend, accounts or external compute.
 
 1. Start in **Projection**. Tap the center button or **LED on** to switch the source. Drag to orbit, scroll or pinch to zoom, and Shift-drag or use two fingers to pan. The camera controls include a front view and reset.
 2. Open **Pattern library**. Choose **Stencil lettering**, **Polar equation** or **Vector emblem** to enter text, an equation or artwork. Apply the editor, then use the Pattern view to inspect the requested wall mask. Advanced controls include recursive Boolean layers. **Animate** rotates the target preview while preserving the printable design.
-3. Open **Housing** in the inspector for the perimeter, dimensions and hardware. **Light** controls the emitter and wall. On mobile, **Adjust** opens the inspector over the viewport.
+3. Open **Housing** in the inspector for the perimeter, dimensions and hardware. In **Light**, choose **Light exits → Sidewall**, then **Inspect sidewall** for an edge-on view of the printable part. On mobile, **Adjust** opens the inspector over the viewport.
 4. Switch to **Model** for wireframe, section, transparency and exploded views. On desktop the comparison button places the model beside the projection. Switch to **Manufacturing** for geometric checks, support estimates and a map of optical misses.
 5. Use **Export design** for individual binary STLs, an assembled STL, millimeter 3MF, GLB, the assembly ZIP, target SVG or PNG, wall irradiance SVG or PNG, and editable JSON. Print parts separately. Use the 3MF for explicit units and part identity.
+
+Older projects retain their original rear-face openings when reopened. Changing **Light exits** to **Sidewall** rebuilds the physical housing using the saved pattern. Undo restores the previous design.
 
 Projects autosave on this device. **Project → Download project** creates a portable copy containing artwork pixels and all design parameters. **Open project** restores it. The library can save named local presets and explore seeded variations.
 
@@ -26,12 +28,12 @@ Projects autosave on this device. **Project → Download project** creates a por
 | Source | One 3.5 × 3.5 mm LED package, 1.6 mm effective square emitting area |
 | Light | 2700 K display setting, 120° full-width half-maximum beam |
 | Emitter position | 32 mm in front of the wall, facing the wall |
-| Mask | Near face at 24 mm, ray-aligned tapered openings |
+| Optical openings | Ray-aligned channels through the perimeter sleeve, with a solid rear light shield |
 | Thermal carrier | 16 mm metal-core substrate and custom 23 × 5 mm metal heatsink envelope |
 | Controls | Central momentary button, two custom 10 × 15 mm PCB envelopes for a PWM-capable constant-current driver and an ESP32-S3 controller |
 | Mounting | Detachable post, two flange slots, configurable cable exit and front-accessible removable cap |
 
-The 4× near-face magnification gives a usable annulus around the central housing. The physical center and hardware consume part of the field. Stencil bridges and manufacturing resolution remove more. Wall illumination includes angular emission, incidence, inverse-square falloff, hardware blockage and finite-source blur. Display exposure is adjustable. Exported irradiance PNGs normalize the peak for inspection.
+The LED faces the wall from inside the cap. Its oblique rays pass through slots in the sides and continue to the wall beyond the housing. The rear shield intercepts direct backward rays. A slot closer to the emitting plane sends its light farther out across the wall. The physical center and hardware consume part of the field. Stencil bridges and manufacturing resolution remove more. Wall illumination includes angular emission, incidence, inverse-square falloff, hardware blockage and finite-source blur. Display exposure is adjustable. Exported irradiance PNGs normalize the peak for inspection.
 
 The modeled dimensions are starting envelopes. USB-C power input, board retention, cable strain relief, safe current regulation, actual heatsink performance and appropriate wall anchors require hardware-specific engineering. The 3 W class designation is not a tested continuous operating point. Test retention, heat, projected sharpness and brightness on a physical prototype before installation. See the [mechanical drawings and dimensions](docs/MECHANICAL.md) and [assembly procedure](docs/ASSEMBLY.md).
 
