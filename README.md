@@ -1,0 +1,63 @@
+# LumaForge
+
+LumaForge is a browser-local design studio for a wall-mounted, single-emitter projection lamp. Choose a pattern, inspect its prediction on the wall, configure a round or rounded-square housing, and export printable parts. The optical solver casts shadows from the same indexed triangles used for STL and 3MF export.
+
+![LumaForge optical workspace](docs/screenshots/desktop.png)
+
+## Open the studio
+
+Open the supplied `lumaforge-offline.html` in a desktop browser, or serve the repository using `python3 -m http.server 3000` and visit `http://localhost:3000/`. The static site supports repository subpaths. The application has no runtime package downloads, backend, accounts or external compute.
+
+1. Start in **Projection**. Tap the center button or **LED on** to switch the source. Drag to orbit, scroll or pinch to zoom, and Shift-drag or use two fingers to pan. The camera controls include a front view and reset.
+2. Open **Pattern library**. Choose **Stencil lettering**, **Polar equation** or **Vector emblem** to enter text, an equation or artwork. Apply the editor, then use the Pattern view to inspect the requested wall mask. Advanced controls include recursive Boolean layers. **Animate** rotates the target preview while preserving the printable design.
+3. Open **Housing** in the inspector for the perimeter, dimensions and hardware. **Light** controls the emitter and wall. On mobile, **Adjust** opens the inspector over the viewport.
+4. Switch to **Model** for wireframe, section, transparency and exploded views. On desktop the comparison button places the model beside the projection. Switch to **Manufacturing** for geometric checks, support estimates and a map of optical misses.
+5. Use **Export design** for individual binary STLs, an assembled STL, millimeter 3MF, GLB, the assembly ZIP, target SVG or PNG, wall irradiance SVG or PNG, and editable JSON. Print parts separately. Use the 3MF for explicit units and part identity.
+
+Projects autosave on this device. **Project → Download project** creates a portable copy containing artwork pixels and all design parameters. **Open project** restores it. The library can save named local presets and explore seeded variations.
+
+## Physical model
+
+| Design envelope | Opening settings |
+| --- | --- |
+| Housing | 96 mm diameter, 44 mm front depth, 2 mm nominal wall |
+| Source | One 3.5 × 3.5 mm LED package, 1.6 mm effective square emitting area |
+| Light | 2700 K display setting, 120° full-width half-maximum beam |
+| Emitter position | 32 mm in front of the wall, facing the wall |
+| Mask | Near face at 24 mm, ray-aligned tapered openings |
+| Thermal carrier | 16 mm metal-core substrate and custom 23 × 5 mm metal heatsink envelope |
+| Controls | Central momentary button, two custom 10 × 15 mm PCB envelopes for a PWM-capable constant-current driver and an ESP32-S3 controller |
+| Mounting | Detachable post, two flange slots, configurable cable exit and front-accessible removable cap |
+
+The 4× near-face magnification gives a usable annulus around the central housing. The physical center and hardware consume part of the field. Stencil bridges and manufacturing resolution remove more. Wall illumination includes angular emission, incidence, inverse-square falloff, hardware blockage and finite-source blur. Display exposure is adjustable. Exported irradiance PNGs normalize the peak for inspection.
+
+The modeled dimensions are starting envelopes. USB-C power input, board retention, cable strain relief, safe current regulation, actual heatsink performance and appropriate wall anchors require hardware-specific engineering. The 3 W class designation is not a tested continuous operating point. Test retention, heat, projected sharpness and brightness on a physical prototype before installation. See the [mechanical drawings and dimensions](docs/MECHANICAL.md) and [assembly procedure](docs/ASSEMBLY.md).
+
+## Development and deployment
+
+Use Node 24 and Python 3. Run the following from the checkout.
+
+```sh
+npm ci --ignore-scripts
+npm run check
+npm run benchmark
+npm run build
+npx --no-install playwright install --with-deps chromium firefox webkit
+npm run test:browser
+```
+
+The production output is `dist/`. The Pages workflow verifies the build, retains test reports and sample models, uploads the static artifact, deploys from main and runs a live illumination smoke test. Select **GitHub Actions** as the repository's Pages source. This delivery includes the local Git history. GitHub denied the available integration permission to create a repository in either requested account, so the public repository and Pages URL are pending.
+
+## Evidence and limitations
+
+- The closed-mesh checks cover finite coordinates, winding, connected solids, vertex/edge topology and independent file re-import. The sample audit also checks intersecting triangles and coplanar overlaps. Printer calibration, overhang screening and nominal thickness checks do not prove every imported design will print successfully. [Examples and printable parts](examples/README.md)
+- Ideal point-source tests use analytic target shapes, and finite-source edge error is measured separately. Manufactured artwork has its own reported IoU, lost pixels, stray pixels and obscured targets. [Mathematics and optical measurements](docs/optics.md)
+- Indexed browser geometry, native WebGL2, a software fallback, cancellable module workers and IndexedDB keep the studio self-contained. Rendering requests frames when the camera or design changes. [Architecture and dependency research](ARCHITECTURE.md) · [Viewport and controls](docs/viewer.md)
+- Thirteen presets cover the twelve requested families and an equation editor. Imported SVG is reconstructed from allowed geometry and properties. Text, equations, image dimensions, layers and recursion are bounded. [Pattern authoring](docs/PATTERNS.md)
+- Production review still needs physical-device performance, calibrated LED photometry, hardware thermal validation and a printed fit test. The studio uses relative illumination, bounded contour fitting and a direct-emission mask. General-purpose CAD Boolean editing, photorealistic multi-bounce reflection, STEP, PCB fabrication files and firmware are outside this implementation.
+
+## Verification records
+
+The complete-assembly half-annulus fixtures achieved 0.98770 silhouette IoU for the round housing and 0.99528 for the rounded square. A straight-edge finite-emitter fixture measured 0.01313 mean absolute visibility error against the continuous analytic result. The default four-sample bloom achieved approximately 0.67 visible-wall IoU. Its source size, retaining features and stencil repairs all influence coverage. Inspect the per-project diagnostic map before printing.
+
+The offline edition has also been exercised from a single local file with HTTP requests blocked. [Offline verification](docs/OFFLINE.md) · [Browser and performance measurements](docs/QA.md) · [Release checklist](IMPLEMENTATION_PLAN.md)
