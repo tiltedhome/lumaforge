@@ -145,35 +145,34 @@ const glyphs = {
   "+": "0004041f040400",
 };
 function lettering(text, radial) {
-  const lines = String(text)
-    .slice(0, 128)
-    .toUpperCase()
-    .split("\n")
-    .slice(0, 4)
-    .map((s) => s.slice(0, 32) || " ");
+  const lines = String(text).replaceAll("\r\n", "\n").toUpperCase().split("\n");
+  if (lines.length > 4 || lines.some((s) => s.length > 32))
+    throw Error("Use up to four lines of 32 characters each.");
   const glyphRows = lines.map((line) =>
-    Array.from(line, (c) =>
-      (glyphs[c] || glyphs["?"]).match(/../g).map((h) => parseInt(h, 16)),
-    ),
+    Array.from(line || " ", (c) => {
+      if (!Object.hasOwn(glyphs, c))
+        throw Error(
+          "Use A–Z, digits or simple punctuation. Import other glyphs as outlined SVG.",
+        );
+      return glyphs[c].match(/../g).map((h) => parseInt(h, 16));
+    }),
   );
   const pixel = Math.min(
     0.056,
-    1.3 / (Math.max(...lines.map((l) => l.length)) * 6 - 1),
+    1.3 / (Math.max(1, ...lines.map((l) => l.length)) * 6 - 1),
     0.56 / (Math.ceil(lines.length / 2) * 8 - 1),
   );
   return (x, y) => {
-    if (radial) {
-      const angle = Math.atan2(x, y),
-        radius = Math.hypot(x, y);
-      x = angle * 0.61;
-      y = radius;
-    }
     return glyphRows.some((line, i) => {
-      const mid =
-        (i % 2 === 0 ? 0.59 : -0.59) +
-        (Math.floor(i / 2) - (Math.ceil(lines.length / 2) - 1) / 2) * 8 * pixel;
-      const col = Math.floor(x / pixel + (line.length * 6 - 1) / 2),
-        row = Math.floor((mid - y) / pixel + 3.5);
+      const upper = i % 2 === 0;
+      const side = upper ? 1 : -1;
+      const lane = Math.floor(i / 2) - (Math.ceil(lines.length / 2) - 1) / 2;
+      const mid = side * 0.59 + lane * 8 * pixel;
+      // Unwrap the upper or lower arc independently to retain both lines.
+      const xx = radial ? 0.61 * Math.atan2(x, side * y) : x;
+      const yy = radial ? side * Math.hypot(x, y) : y;
+      const col = Math.floor(xx / pixel + (line.length * 6 - 1) / 2),
+        row = Math.floor((mid - yy) / pixel + 3.5);
       if (
         col < 0 ||
         col >= line.length * 6 ||
@@ -244,7 +243,7 @@ function makeField(p) {
     const source = String(p.expression)
       .replace(/^\s*(?:r\((?:theta|θ)\)|[xy]\(t\)|y)\s*=\s*/, "")
       .replace(/^\s*f\(x,\s*y\)\s*=\s*/, "")
-      .replace(/\s*=\s*0\s*$/, "");
+      .replace(/(?<![<>])=\s*0\s*$/, "");
     const evaluate = compileExpression(source);
     const ctx = {
       x: 0,
@@ -451,10 +450,12 @@ export function createPattern(config = {}) {
       id: input.id || input.preset || DEFAULT_PATTERN.id,
     };
     const fn = makeField(p);
-    const kids = (p.layers || []).map((layer) => [
-      layer.operation || "union",
-      compile(layer, depth + 1),
-    ]);
+    const kids = (p.layers || []).map((layer) => {
+      const op = layer?.operation || "union";
+      if (!["union", "intersect", "subtract", "xor"].includes(op))
+        throw Error("Unknown layer operation.");
+      return [op, compile(layer, depth + 1)];
+    });
     const rot = (-bound(p.rotation, -3600, 3600, 0) * Math.PI) / 180,
       cs = Math.cos(rot),
       sn = Math.sin(rot);

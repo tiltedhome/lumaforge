@@ -151,3 +151,25 @@ test("raster images are bounded before decompression", () => {
   assert.throws(() => rasterDimensions(png(4000, 4000)));
   assert.throws(() => rasterDimensions(new Uint8Array(30)));
 });
+test("curved text retains both annular lines and rejects missing glyphs", () => {
+  const both = createPattern({
+    id: "text",
+    text: "A\nB",
+    textLayout: "radial",
+  });
+  const top = createPattern({ id: "text", text: "A", textLayout: "radial" });
+  let additions = 0;
+  for (let i = -25; i < 25; i++)
+    for (let j = -42; j < -18; j++)
+      if (both(i / 50, j / 50) && !top(i / 50, j / 50)) additions++;
+  assert.ok(additions > 10);
+  assert.throws(() => createPattern({ id: "text", text: "💡" }));
+  assert.throws(() => createPattern({ id: "text", text: "X".repeat(33) }));
+  assert.equal(
+    createPattern({ id: "equation", mode: "implicit", expression: "x>=0" })(
+      0,
+      0.5,
+    ),
+    true,
+  );
+});
