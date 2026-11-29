@@ -22,8 +22,6 @@ The web distribution serves `index.html` at its root. For a local preview, serve
 
 Open **Light path** below the Projection viewport to see a section through the actual lamp. The diagram traces rays from the LED through the housing to the wall. In a saved rear-exit design, **Use sidewall openings** rebuilds the lamp and **Undo** restores it. The [Radial fan example](https://tiltedhome.github.io/lumaforge/?example=radial-fan) opens separately from the saved project. Its [light-path section](https://tiltedhome.github.io/lumaforge/?example=radial-fan&inspect=path) opens directly.
 
-Older projects retain their original rear-face openings when reopened. Changing **Light exits** to **Sidewall** rebuilds the physical housing using the saved pattern. Undo restores the previous design.
-
 Projects autosave on this device. **Project → Download project** creates a portable copy containing artwork pixels and all design parameters. **Open project** restores it. The library can save named local presets and explore seeded variations.
 
 ## Physical model
@@ -63,11 +61,11 @@ The production output is `dist/`. The Pages workflow verifies the build, retains
 - The closed-mesh checks cover finite coordinates, winding, connected solids, vertex/edge topology and independent file re-import. The sample audit also checks intersecting triangles and coplanar overlaps. Printer calibration, overhang screening and nominal thickness checks do not prove every imported design will print successfully. [Examples and printable parts](examples/README.md)
 - Ideal point-source tests use analytic target shapes, and finite-source edge error is measured separately. Manufactured artwork has its own reported IoU, lost pixels, stray pixels and obscured targets. [Mathematics and optical measurements](docs/optics.md)
 - Indexed browser geometry, native WebGL2, a software fallback, cancellable module workers and IndexedDB keep the studio self-contained. Rendering requests frames when the camera or design changes. [Architecture and dependency research](ARCHITECTURE.md) · [Viewport and controls](docs/viewer.md)
-- Thirteen presets cover the twelve requested families and an equation editor. Imported SVG is reconstructed from allowed geometry and properties. Text, equations, image dimensions, layers and recursion are bounded. [Pattern authoring](docs/PATTERNS.md)
+- Fourteen presets cover the twelve requested families and an equation editor. Imported SVG is reconstructed from allowed geometry and properties. Text, equations, image dimensions, layers and recursion are bounded. [Pattern authoring](docs/PATTERNS.md)
 - Production review still needs physical-device performance, calibrated LED photometry, hardware thermal validation and a printed fit test. The studio uses relative illumination, bounded contour fitting and a direct-emission mask. General-purpose CAD Boolean editing, photorealistic multi-bounce reflection, STEP, PCB fabrication files and firmware are outside this implementation.
 
 ## Verification records
 
-In simulated cover tests on both housing shapes, covering the patterned sidewall extinguished every sampled illuminated wall pixel. Covering the back changed zero wall samples. The tests included the mounting bore and a finite-area emitter. The round and rounded-square point-source half-annulus fixtures achieved 0.99572 and 0.99659 silhouette IoU. The default eight-petal design achieved 0.801 and 0.758 in precision mode. Inspect a project’s own diagnostic map before printing. A real print’s seams, material transmissivity and surface reflections require prototype measurements.
+In simulated cover tests on both housing shapes, covering the patterned sidewall extinguished every sampled illuminated wall pixel. Covering the back changed zero wall samples. The tests included the mounting bore and a finite-area emitter. The round and rounded-square point-source half-annulus fixtures achieved 0.99572 and 0.99659 silhouette IoU. The round Radial fan starter scored 0.985 with 16 emitter samples. The earlier Harmonic bloom design scored 0.801 for round and 0.758 for square in precision mode. Inspect a project’s own diagnostic map before printing. A real print’s seams, material transmissivity and surface reflections require prototype measurements.
 
 The offline edition has also been exercised from a single local file with HTTP requests blocked. [Offline verification](docs/OFFLINE.md) · [Browser and performance measurements](docs/QA.md) · [Release checklist](IMPLEMENTATION_PLAN.md)
