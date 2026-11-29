@@ -182,13 +182,57 @@ function refreshScene() {
     });
   if (view === "Pattern") targetPreview();
 }
+let targetWorker,
+  targetId = 0,
+  targetKey = "",
+  targetPending = false;
 function targetPreview() {
   const canvas = $("#target"),
-    box = $("#stage").getBoundingClientRect(),
-    w = Math.min(900, Math.round(box.width)),
-    h = Math.round((w * box.height) / box.width);
-  if (w && h)
-    drawPattern(canvas, project.pattern, { width: w, height: h, fit: 0.83 });
+    box = $("#stage").getBoundingClientRect();
+  const width = Math.min(900, Math.round(box.width));
+  if (!width || !box.height) return;
+  const height = Math.max(1, Math.round((width * box.height) / box.width));
+  const key = JSON.stringify([width, height, project.pattern]);
+  if (targetKey === key) return;
+  targetKey = key;
+  const id = ++targetId;
+  const fallback = () =>
+    drawPattern(canvas, project.pattern, { width, height, fit: 0.83 });
+  if (typeof OffscreenCanvas === "undefined") {
+    fallback();
+    return;
+  }
+  if (targetPending) {
+    targetWorker?.terminate();
+    targetWorker = null;
+  }
+  if (!targetWorker)
+    targetWorker = new Worker(new URL("./preview.worker.js", import.meta.url), {
+      type: "module",
+    });
+  targetPending = true;
+  targetWorker.onmessage = ({ data }) => {
+    if (data.id !== targetId) {
+      data.bitmap?.close();
+      return;
+    }
+    targetPending = false;
+    if (data.error) {
+      fallback();
+      return;
+    }
+    canvas.width = width;
+    canvas.height = height;
+    canvas.getContext("2d").drawImage(data.bitmap, 0, 0);
+    data.bitmap.close();
+  };
+  targetWorker.onerror = () => {
+    targetPending = false;
+    targetWorker.terminate();
+    targetWorker = null;
+    fallback();
+  };
+  targetWorker.postMessage({ pattern: project.pattern, width, height, id });
 }
 function updateHeader() {
   $("#project-name").textContent = preset(project.pattern.id).name;
