@@ -203,3 +203,19 @@ for (const shape of ["round", "square"]) {
     },
   );
 }
+
+test("missed target within a structural repair is counted once, preserving the IoU denominator", () => {
+  const image = {
+    width: 4,
+    height: 2,
+    extent: 2,
+    visibility: [0, 0, 1, 1, 0, 0, 1, 1],
+  };
+  const result = analyzeProjection(image, () => true, {
+    bridgeWallQuads: [[-2, 0, -1, 0, -1, 2, -2, 2]],
+  });
+  assert.deepEqual([...result.map], [6, 2, 1, 1, 2, 2, 1, 1]);
+  assert.equal(result.bridgeLoss, 1);
+  assert.equal(result.lost, 4);
+  assert.equal(result.visibleIoU, 0.5);
+});

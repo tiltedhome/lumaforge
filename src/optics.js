@@ -23,7 +23,7 @@ function clipAtZ(polygon, z, keepBelow) {
 
 // Coordinates use integer pixel centers. Closed edges ensure that the
 // diagonal shared by two adjacent opaque triangles cannot leak a ray.
-function shadeTriangle(blocked, width, ax, ay, bx, by, cx, cy) {
+function shadeTriangle(blocked, width, ax, ay, bx, by, cx, cy, height = width) {
   if (ay > by) {
     [ay, by] = [by, ay];
     [ax, bx] = [bx, ax];
@@ -37,7 +37,7 @@ function shadeTriangle(blocked, width, ax, ay, bx, by, cx, cy) {
     [ax, bx] = [bx, ax];
   }
   const first = Math.max(0, Math.ceil(ay));
-  const last = Math.min(width - 1, Math.floor(cy));
+  const last = Math.min(height - 1, Math.floor(cy));
   if (first > last || ay === cy) return;
   const longSlope = (cx - ax) / (cy - ay);
   const upperSlope = by === ay ? 0 : (bx - ax) / (by - ay);
@@ -195,9 +195,43 @@ export function renderProjection(model, options = {}) {
 // Classify wall-space transmission. Lost pixels may have several causes;
 // identifying a particular obstacle requires a separate ablation render.
 // map values: 0 unrequested/unlit, 1 achieved, 2 lost, 3 stray,
-// 4 desired behind the lamp, 5 other wall hidden behind the lamp.
+// 4 desired behind the lamp, 5 other wall hidden behind the lamp,
+// 6 missed target within the nominal point-source footprint of a repair cell.
 export function analyzeProjection(image, targetInWallMm, options = {}) {
   const map = new Uint8Array(image.visibility.length);
+  const bridgeMask = new Uint8Array(map.length);
+  const scaleX = image.width / (2 * image.extent),
+    scaleY = image.height / (2 * image.extent);
+  for (const quad of options.bridgeWallQuads ?? []) {
+    const [ax, ay, bx, by, cx, cy, dx, dy] = quad.map((v, i) =>
+      i % 2
+        ? (image.extent - v) * scaleY - 0.5
+        : (image.extent + v) * scaleX - 0.5,
+    );
+    shadeTriangle(
+      bridgeMask,
+      image.width,
+      ax,
+      ay,
+      bx,
+      by,
+      cx,
+      cy,
+      image.height,
+    );
+    shadeTriangle(
+      bridgeMask,
+      image.width,
+      ax,
+      ay,
+      cx,
+      cy,
+      dx,
+      dy,
+      image.height,
+    );
+  }
+  let bridgeLoss = 0;
   const footprint = options.footprint ?? (() => false);
   const threshold = finite(options.threshold, 0.5, 0.001, 1);
   let desired = 0,
@@ -220,7 +254,8 @@ export function analyzeProjection(image, targetInWallMm, options = {}) {
         if (requested) achieved++;
         else stray++;
       } else if (requested) {
-        map[i] = 2;
+        map[i] = bridgeMask[i] ? 6 : 2;
+        if (bridgeMask[i]) bridgeLoss++;
         lost++;
       }
     }
@@ -233,6 +268,7 @@ export function analyzeProjection(image, targetInWallMm, options = {}) {
     lost,
     stray,
     occluded,
+    bridgeLoss,
     visibleIoU: union ? achieved / union : null,
   };
 }

@@ -5,6 +5,7 @@ const categories = [
   { label: "Stray", color: [180, 162, 239] },
   { label: "Obscured target", color: [236, 126, 123] },
   { label: "Housing footprint", color: [64, 69, 69] },
+  { label: "Stencil bridge", color: [111, 179, 242] },
 ];
 
 function element(tag, className, text) {
@@ -53,14 +54,16 @@ export function renderOpticalMap(container, result) {
   const counts = [
     0,
     analysis.achieved,
-    analysis.lost,
+    analysis.lost - analysis.bridgeLoss,
     analysis.stray,
     analysis.occluded,
+    0,
+    analysis.bridgeLoss,
   ];
   const filters = element("div", "om-legend");
   filters.setAttribute("role", "group");
   filters.setAttribute("aria-label", "Isolate map regions");
-  const buttons = [];
+  const buttons = new Map();
   let filter = 0;
   const surface = document.createElement("canvas");
   surface.width = width;
@@ -83,10 +86,10 @@ export function renderOpticalMap(container, result) {
       image.src = surface.toDataURL();
     }
     buttons.forEach((button, i) =>
-      button.setAttribute("aria-pressed", String(filter === i + 1)),
+      button.setAttribute("aria-pressed", String(filter === i)),
     );
   }
-  for (let i = 1; i <= 4; i++) {
+  for (const i of [1, 2, 6, 3, 4]) {
     const button = element("button", "om-filter");
     button.type = "button";
     button.title =
@@ -103,7 +106,7 @@ export function renderOpticalMap(container, result) {
       filter = filter === i ? 0 : i;
       update();
     };
-    buttons.push(button);
+    buttons.set(i, button);
     filters.append(button);
   }
   controls.append(

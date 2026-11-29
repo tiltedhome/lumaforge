@@ -54,6 +54,7 @@ function simulate(design, light, resolution, samples) {
   });
   const analysis = analyzeProjection(illumination, design.target, {
     footprint: design.footprint,
+    bridgeWallQuads: design.geometry.mask.bridgeWallQuads,
   });
   return { illumination, analysis };
 }
