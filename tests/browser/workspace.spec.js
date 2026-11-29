@@ -45,8 +45,8 @@ test("mobile bottom sheet edits the active housing and returns to the projection
   await expect(sheet).toBeVisible();
   await sheet.getByRole("button", { name: "Housing", exact: true }).click();
   await sheet.getByLabel("Housing shape").selectOption("square");
-  await sheet.getByLabel("Width value").fill("102");
-  await sheet.getByLabel("Width value").press("Tab");
+  await sheet.getByLabel("Width value", { exact: true }).fill("102");
+  await sheet.getByLabel("Width value", { exact: true }).press("Tab");
   await sheet.getByRole("button", { name: "Close inspector" }).click();
   await expect(sheet).toBeHidden();
   await expect(page.locator("#dimension")).toContainText("102 □");
