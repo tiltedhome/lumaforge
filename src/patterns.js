@@ -6,6 +6,7 @@ export const PRESETS = [
   ["rosette", "Aurora rosette", "Radial geometry"],
   ["spirograph", "Spirograph", "Parametric curves"],
   ["orbit", "Orbital resonance", "Celestial geometry"],
+  ["moon-phases", "Moon phases", "Celestial geometry"],
   ["sunflower", "Sunflower", "Fibonacci geometry"],
   ["voronoi", "Voronoi cells", "Tessellations"],
   ["flower", "Flower of life", "Sacred geometry"],
@@ -48,6 +49,7 @@ const controlsByPreset = {
   rosette: ["symmetry", "phase", "harmonics", "curvature"],
   spirograph: ["symmetry", "phase"],
   orbit: ["symmetry", "phase", "density"],
+  "moon-phases": ["phase", "density"],
   sunflower: ["phase", "density"],
   voronoi: ["density", "seed"],
   flower: [],
@@ -72,6 +74,7 @@ export function supportsParameter(pattern, key) {
     return (
       id !== "text" &&
       id !== "artwork" &&
+      id !== "moon-phases" &&
       !(eq?.mode === "implicit" && /[<>]/.test(source))
     );
   if (!controlsByPreset[id].includes(key)) return false;
@@ -343,6 +346,34 @@ function makeField(p) {
   const rng = randomSequence(p.seed);
   const noise = bound(p.randomness, 0, 1, 0.5);
   const harmonics = Math.round(bound(p.harmonics, 1, 8, 2));
+  if (p.id === "moon-phases") {
+    const orbitRadius = 0.76,
+      moonRadius = 0.16 * Math.sqrt(density / 0.55);
+    const disks = Array.from({ length: 8 }, (_, i) => {
+      const bearing = (i * tau) / 8,
+        cycle = bearing + phase;
+      // Orthographic visible hemisphere facing +z. Sun motion from new to
+      // full illuminates the right limb first, independently of chart bearing.
+      const sx = Math.sin(cycle),
+        sz = -Math.cos(cycle);
+      return {
+        x: orbitRadius * Math.sin(bearing),
+        y: orbitRadius * Math.cos(bearing),
+        sunX: Math.abs(sx) < 1e-12 ? 0 : sx,
+        sunZ: Math.abs(sz) < 1e-12 ? 0 : sz,
+      };
+    });
+    return (x, y) => {
+      for (const disk of disks) {
+        const dx = x - disk.x,
+          dy = y - disk.y;
+        const zSquared = moonRadius * moonRadius - dx * dx - dy * dy;
+        if (zSquared <= 0) continue;
+        return dx * disk.sunX + Math.sqrt(zSquared) * disk.sunZ > 0;
+      }
+      return false;
+    };
+  }
   if (p.id === "radial-fan") {
     const rootRadius = 0.45,
       tipRadius = 0.965;
