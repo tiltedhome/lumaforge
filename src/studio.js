@@ -41,13 +41,15 @@ function btn(label, fn, cls = "toolbtn") {
   return b;
 }
 const entry = new URLSearchParams(location.search);
-const example = entry.get("example") === "radial-fan";
+const exampleId = entry.get("example");
+const example = ["radial-fan", "moon-phases"].includes(exampleId);
 let inspectOnLoad = entry.get("inspect") === "path";
 let project = example ? freshProject() : await loadProject(),
   view = "Projection",
   section = "Pattern",
   precision = false,
   cameraName = "Perspective";
+if (example) project.pattern.id = exampleId;
 let revision = 0,
   timer,
   worker,
@@ -74,7 +76,7 @@ function openCoupon() {
 const past = [],
   future = [];
 const views = ["Projection", "Pattern", "Model", "Manufacturing"];
-const featured = ["radial-fan", "harmonic-bloom", "orbit", "flower"];
+const featured = ["radial-fan", "moon-phases", "orbit", "harmonic-bloom"];
 const preset = (id) => PRESETS.find((x) => x.id === id) || PRESETS[0];
 const renderer = createRenderer($("#scene"), {
   onToggle: () => toggleLED(),
@@ -512,6 +514,17 @@ function renderControls() {
       if (supportsParameter(project.pattern, key))
         range(parent, label, key, min, max, step, unit, true);
     }
+    const lunar = project.pattern.id === "moon-phases";
+    if (lunar) {
+      f.append(
+        el(
+          "p",
+          "note",
+          "At zero offset and rotation, the cycle starts with a dark new moon at the top and waxes clockwise.",
+        ),
+      );
+      patternRange(f, "Lunar phase offset", "phase", -180, 180, 1, "°");
+    }
     patternRange(f, "Symmetry", "symmetry", 2, 24, 1);
     patternRange(f, "Complexity", "complexity", 1, 8, 1);
     patternRange(f, "Rotation", "rotation", -180, 180, 1, "°");
@@ -528,7 +541,7 @@ function renderControls() {
       ["Negative space", "negativeSpace", 0.1, 0.9, 0.01],
       ["Seed", "seed", 1, 99999, 1],
     ])
-      patternRange(a, ...spec);
+      if (!lunar || spec[1] !== "phase") patternRange(a, ...spec);
     const l = fieldset(c, "Light source");
     lightSummary(l);
     lightExitControl(l);
@@ -1282,4 +1295,5 @@ if (example) {
 cards();
 updateHeader();
 chooseView("Projection");
+if (exampleId === "moon-phases") renderer.setCamera("front");
 schedule(true);

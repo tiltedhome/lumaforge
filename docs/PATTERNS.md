@@ -8,6 +8,7 @@ A target mask is a function of wall x and y divided by the outer design radius. 
 | Harmonic bloom | Curved polar petals with a tangential sweep and secondary harmonic |
 | Aurora rosette | A single closed, rotationally symmetric polar curve |
 | Spirograph | Hypotrochoid with symmetry-dependent inner frequency |
+| Moon phases | Eight equally spaced lunar phases with right-lit waxing and left-lit waning silhouettes |
 | Orbital resonance | Rotated eccentric orbital ellipses |
 | Sunflower | Equal-area points separated by the golden angle |
 | Voronoi cells | Boundaries between seeded planar sites |
@@ -18,6 +19,10 @@ A target mask is a function of wall x and y divided by the outer design radius. 
 | Stencil lettering | Embedded 5 × 7 glyphs in straight or curved lines |
 | Vector emblem | Built-in symbol or thresholded local artwork |
 | Polar equation | User-authored polar, Cartesian, parametric, or implicit expression |
+
+## Moon phases
+
+At zero offset and rotation, the new moon occupies the dark position at twelve o’clock. The waxing crescent, first quarter, waxing gibbous, full moon, waning gibbous, last quarter and waning crescent follow clockwise. **Lunar phase offset** advances the lighting of all eight discs together. **Rotation** turns the arrangement on the wall. The setting represents a chosen design phase rather than the current astronomical date.
 
 ## Opening design
 
