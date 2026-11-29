@@ -1275,7 +1275,10 @@ mobileSheet.addEventListener("click", (e) => {
     mobileSheet.close();
 });
 icons();
-if (example) $("#saved").textContent = "Temporary example";
+if (example) {
+  $("#saved").textContent = "Temporary example";
+  $("#workspace-kind").textContent = "TEMPORARY EXAMPLE";
+}
 cards();
 updateHeader();
 chooseView("Projection");
