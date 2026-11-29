@@ -16,6 +16,7 @@ export const GEOMETRY_DEFAULTS = Object.freeze({
   width: 96,
   cornerRadius: 11,
   depth: 44,
+  throwRatio: 3,
   thickness: 2,
   emitterZ: 32,
   buttonDiameter: 14,
@@ -50,6 +51,8 @@ export function geometryDimensions(project = {}) {
   const inner = p.mountDiameter / 2;
   const thickness = p.thickness;
   if (
+    p.throwRatio < 2 ||
+    p.throwRatio > 6 ||
     radius < 16 ||
     radius > 180 ||
     thickness < 0.6 ||
@@ -108,7 +111,7 @@ export function geometryDimensions(project = {}) {
     0.25 * p.emitterZ,
     rearTop + Math.max(1, thickness / 2),
   );
-  const zOuterMax = (p.emitterZ * 2) / 3;
+  const zOuterMax = (p.emitterZ * (p.throwRatio - 1)) / p.throwRatio;
   const zStop = Math.max(
     rearTop + p.clearance + 3,
     8 + 2 * p.pcbThickness + p.clearance + 1,
@@ -138,7 +141,7 @@ export function geometryDimensions(project = {}) {
       : 4 * (inner + thickness),
     flare,
     apertureRadius,
-    wallRadius: sidewall ? 3 * radius : 4 * apertureRadius,
+    wallRadius: sidewall ? p.throwRatio * radius : 4 * apertureRadius,
   };
 }
 
@@ -510,9 +513,14 @@ function sleeveWidths(cells, n, layers, index, point, minimum) {
 }
 
 function makeHousing(d, target) {
-  const feature = Math.max(0.5, d.minFeature);
+  const feature = Math.max(d.sidewall ? 0.4 : 0.5, d.minFeature);
   const n = d.sidewall
-    ? 8 * clamp(Math.ceil((tau * d.radius) / feature / 8), 12, 48)
+    ? 8 *
+      clamp(
+        Math.ceil((tau * d.radius) / feature / 8),
+        12,
+        feature < 0.5 ? 96 : 48,
+      )
     : 8 *
       clamp(
         Math.round((tau * (d.inner + d.apertureRadius)) / 2 / feature / 8),
