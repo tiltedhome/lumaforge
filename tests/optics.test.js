@@ -1,0 +1,103 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { renderProjection } from '../src/optics.js';
+
+function plate(x0, y0, x1, y1, z) {
+  return {
+    positions: new Float32Array([x0,y0,z,x1,y0,z,x1,y1,z,x0,y1,z]),
+    indices: new Uint32Array([0,1,2,2,3,0]),
+  };
+}
+
+// Square screen at z=10, source at z=20. The offset opening projects at 2x.
+function fixture() {
+  return { source: [0,0,20], components: [
+    plate(-50,-50,2,50,10), plate(7,-50,50,50,10),
+    plate(2,-50,7,-3,10), plate(2,4,7,50,10),
+  ], hardware: [] };
+}
+
+function world(image, i) {
+  return [
+    (2 * ((i % image.width) + 0.5) / image.width - 1) * image.extent,
+    (1 - 2 * (Math.floor(i / image.width) + 0.5) / image.height) * image.extent,
+  ];
+}
+
+test('off-axis aperture maps to the analytic wall silhouette with correct handedness', t => {
+  const result = renderProjection(fixture(), {extent: 19, resolution: 173, samples:1});
+  let intersection = 0, union = 0;
+  for (let i = 0; i < result.data.length; i++) {
+    const [x,y] = world(result, i);
+    const analytic = x > 4 && x < 14 && y > -6 && y < 8;
+    const predicted = result.visibility[i] > 0;
+    intersection += analytic && predicted ? 1 : 0;
+    union += analytic || predicted ? 1 : 0;
+  }
+  t.diagnostic('Analytic point-source silhouette IoU = ' + intersection / union);
+  assert.ok(intersection / union >= 0.95);
+});
+
+test('finite square emitter creates analytically bounded penumbra', t => {
+  const image = renderProjection(fixture(), {extent:19,resolution:191,samples:16,emitterSize:4});
+  let error = 0, count = 0, partial = 0;
+  for (let i=0; i<image.data.length; i++) {
+    const [x,y] = world(image,i);
+    if (Math.abs(y)>2) continue;
+    // At z=10 the wall-to-source magnification is 2. A source offset of +s
+    // shifts the shadow by -s on the wall. Width of transition = emitter size.
+    const exact = Math.max(0, Math.min(2,14-x) - Math.max(-2,4-x)) / 4;
+    const predicted = image.visibility[i];
+    partial += predicted > 0 && predicted < 1 ? 1 : 0;
+    error += Math.abs(predicted - exact); count++;
+  }
+  t.diagnostic('Finite-source visibility MAE on center strip = ' + error / count);
+  assert.ok(partial > 0);
+  assert.ok(error/count < 0.025);
+});
+
+test('driver occlusion, finite housing thickness and rear-facing emission', () => {
+  const model = fixture();
+  const options = {extent:19,resolution:121,samples:1};
+  const base = renderProjection(model, options);
+  model.hardware.push(plate(0,-10,5,10,5));
+  const blocked = renderProjection(model, options);
+  model.hardware[0] = plate(0,-10,5,10,21);
+  const behind = renderProjection(model, options);
+  model.components.push(plate(6,-8,15,8,8));
+  const thick = renderProjection(model, options);
+  const total = a => a.visibility.reduce((sum,n) => sum+n,0);
+  assert.ok(total(blocked) < total(base));
+  assert.deepEqual(behind.data,base.data);
+  assert.ok(total(thick) < total(base));
+});
+
+test('Lambertian intensity follows inverse square distance and incidence cosine', () => {
+  const image = renderProjection({source:[0,0,20],components:[],hardware:[]},
+    {resolution:31,extent:30,samples:1,beamAngle:120,brightness:0.7});
+  for (let i=0; i<image.data.length; i++) {
+    const [x,y] = world(image,i);
+    const expected = 0.7 * (400 / (400+x*x+y*y))**2;
+    assert.ok(Math.abs(image.data[i] - expected)<1e-6);
+  }
+});
+
+test('rasterized perspective shadows agree with independent facet intersection', () => {
+  const tri = {positions: new Float32Array([-2,-6,3,8,-3,13,3,5,21]), indices: new Uint32Array([0,1,2])};
+  const source = [1,2,18], model = {source,components:[tri],hardware:[]};
+  const img = renderProjection(model,{resolution:79,extent:18,samples:1});
+  const a = [-2,-6,3], b = [8,-3,13], c = [3,5,21];
+  const sub = (a,b) => a.map((v,i)=>v-b[i]);
+  const dot = (a,b) => a.reduce((v,n,i)=>v+n*b[i],0);
+  const cross = (a,b) => [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  let disagreement = 0;
+  for (let i=0; i<img.data.length; i++) {
+    const [x,y] = world(img,i), dir = sub([x,y,0],source);
+    const e1=sub(b,a), e2=sub(c,a), h=cross(dir,e2), s=sub(source,a);
+    const inv=1/dot(e1,h), q=cross(s,e1);
+    const u=dot(s,h)*inv, v=dot(dir,q)*inv, t=dot(e2,q)*inv;
+    const hit=u>=0 && v>=0 && u+v<=1 && t>0 && t<=1;
+    disagreement += hit === (img.visibility[i]===0) ? 0 : 1;
+  }
+  assert.ok(disagreement <= 2, 'disagreed on '+disagreement+' rays');
+});
