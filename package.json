@@ -13,7 +13,7 @@
     "check": "npm run lint && npm run typecheck && npm run format:check && npm test",
     "lint": "eslint src tests scripts",
     "typecheck": "tsc -p tsconfig.json",
-    "format:check": "prettier --check index.html src scripts \"tests/**/*.js\" package.json playwright.config.js eslint.config.js tsconfig.json .github/workflows/pages.yml",
+    "format:check": "prettier --check index.html relief.html src scripts \"tests/**/*.js\" package.json playwright.config.js eslint.config.js tsconfig.json .github/workflows/pages.yml",
     "build": "node scripts/build.js",
     "dev": "node scripts/dev.js",
     "benchmark": "node scripts/benchmark.js"
