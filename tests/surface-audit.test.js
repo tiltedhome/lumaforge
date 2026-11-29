@@ -1,11 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { auditSurface } from "../scripts/surface-audit.js";
 import { buildGeometry, geometryDimensions } from "../src/geometry.js";
 import { createPattern } from "../src/patterns.js";
 import { encodeSTL } from "../src/exports.js";
+
+const run = promisify(execFile);
 
 test("surface audit distinguishes intersecting, just touching and separated coplanar faces", () => {
   const positions = [0, 0, 0, 4, 0, 0, 0, 4, 0];
@@ -20,7 +23,7 @@ test("surface audit distinguishes intersecting, just touching and separated copl
 });
 
 for (const slug of ["harmonic-bloom", "square-resonance"]) {
-  test(`shipped ${slug} parts reproduce from the project and have no detected crossing faces`, () => {
+  test(`shipped ${slug} parts reproduce from the project and have no detected crossing faces`, async () => {
     const dir = `examples/${slug}`;
     const project = JSON.parse(readFileSync(`${dir}/project.json`, "utf8"));
     assert.equal(project.version, 2);
@@ -55,16 +58,20 @@ for (const slug of ["harmonic-bloom", "square-resonance"]) {
       "Sample aperture narrower than the configured nozzle.",
     );
     const imported = JSON.parse(
-      execFileSync("python3", ["tests/read_models.py", ...files], {
-        encoding: "utf8",
-      }),
+      (
+        await run("python3", ["tests/read_models.py", ...files], {
+          encoding: "utf8",
+        })
+      ).stdout,
     );
     const slices = JSON.parse(
-      execFileSync(
-        "python3",
-        ["scripts/slice_audit.py", String(project.layerHeight), ...files],
-        { encoding: "utf8" },
-      ),
+      (
+        await run(
+          "python3",
+          ["scripts/slice_audit.py", String(project.layerHeight), ...files],
+          { encoding: "utf8" },
+        )
+      ).stdout,
     );
     for (const [i, slice] of slices.entries()) {
       assert.deepEqual(slice, reported.parts[i].sliceAudit);
