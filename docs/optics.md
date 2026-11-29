@@ -22,6 +22,22 @@ The round sleeve's nominal outer radius is 48 mm and its inner radius is 46 mm. 
 
 A finite lateral emitter offset translates the projected image of an individual edge by the offset times (1 − r/R). A 1.6 mm square die gives approximately 0.53–3.20 mm of full transition across an axis-aligned edge on the outer sleeve, and 0.63–3.41 mm for the inner face. Diagonal edges sample the projected width of the square source along their normal. The solver accounts for clipping by both faces and neighboring apertures. Display exposure adjusts the rendered brightness.
 
+## Printable detail at a given wall distance
+
+The detail guide measures distance from the center of the lamp on the mounting wall, along the positive X axis. On a rounded square this axis crosses the middle of a flat side. A separate diagonal reach gives the distance to the farthest rounded corner. The nominal band gives the extent of permitted stencil placement. Actual artwork coverage, obstruction and brightness come from the forward solver.
+
+For a stroke near wall radius r, let Ri be the inner sleeve radius and S the emitter height. A small axial change in a sidewall slot moves the projection radially by r²/(S Ri) per millimeter. A tangential change moves the projection by r/Ri per millimeter. These local slopes on the inner surface give the larger magnification of the two skins. For the planar rear stencil, both axes use S/(S − h) on the source-facing mask plane. The full width of the axis-aligned square-die edge transition is the effective emitting width times (tangential magnification − 1).
+
+The guide budgets two nominal extrusion widths for an in-plane feature, or two layers for a feature running along the build axis, and enforces the chosen minimum feature width. When the generated mesh is available, it also budgets two radial rows or two angular sectors at the requested position. The projected stroke estimate is the larger of the physical-feature budget and the mesh-sampling budget, plus one full penumbra width. This conservative design target allows a printable stroke core and a complete transition across each edge. Interference, overhang collapse, line-width calibration and a measured contrast threshold require a sliced part and a bench test.
+
+For the 96 mm round housing, 0.4 mm nozzle, 0.2 mm layers, 0.9 mm minimum feature and 1.6 mm source, the default sleeve spans 64–144 mm on the wall. The same-width rounded square reaches 190.0 mm on its diagonal. Its +X-axis results match the round case. The following calculated widths use the default 26 radial rows and 336 sectors.
+
+| Wall radius | Radial stroke guide | Tangential stroke guide | Full edge spread | Unobstructed irradiance relative to axis |
+| --- | --- | --- | --- | --- |
+| 64 mm | 6.78 mm | 3.02 mm | 0.63 mm | 4.00% |
+| 100 mm | 8.03 mm | 5.62 mm | 1.88 mm | 0.863% |
+| 144 mm | 16.09 mm | 8.79 mm | 3.41 mm | 0.221% |
+
 ## Fixture results
 
 Measured on a 257 × 257 wall field spanning ±180 mm with one emitter sample. A physically feasible half-annulus extends from 64 to 144 mm in the round housing. The rounded-square variant uses concentric rounded-square boundaries at the same half-widths. Both include all printed parts and all electronic occluders. The analysis excludes the opaque central housing footprint, which contains zero desired pixels in each fixture. All other raster samples count, including aperture edges. Round silhouette IoU is 0.99572. Square silhouette IoU is 0.99659.
