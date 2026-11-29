@@ -82,6 +82,14 @@ try {
       await page
         .getByRole("button", { name: "Projection", exact: true })
         .click();
+      await page.locator("#light-path").click();
+      const section = page.locator("#dialog .path-inspector");
+      assert.equal(await section.getAttribute("data-mode"), "side");
+      assert(Number(await section.getAttribute("data-transmitted")) > 0);
+      await section
+        .getByRole("img", { name: "Wall-mounted lamp optical cross-section" })
+        .waitFor();
+      await page.locator("#close").click();
       const frame = async () =>
         PNG.sync.read(await page.locator("#scene").screenshot());
       const on = await frame();
