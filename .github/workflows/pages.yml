@@ -72,6 +72,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts
       - run: npx --no-install playwright install --with-deps chromium
-      - run: npm run test:browser -- --project=desktop-chromium --grep 'illumination'
+      - name: Verify the published studio on desktop and mobile
+        run: npm run test:browser -- --project=desktop-chromium --project=mobile-360 --grep 'wall illumination changes|opening an original project preserves|opening camera reveals physical cuts'
         env:
           PLAYWRIGHT_BASE_URL: ${{ steps.deployment.outputs.page_url }}
