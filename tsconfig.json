@@ -21,6 +21,10 @@
     "src/validation.js",
     "src/previews.js",
     "src/state.js",
-    "src/renderer.js"
+    "src/renderer.js",
+    "src/coupon.js",
+    "src/detail.js",
+    "src/relief.js",
+    "src/relief-optics.js"
   ]
 }

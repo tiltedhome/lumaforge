@@ -42,7 +42,9 @@ function materialDepth(mesh, source, width, extent) {
   const [sx, sy, sz] = source;
   const scale = width / (2 * extent),
     mid = (width - 1) / 2;
-  const project = ([x, y, z]) => {
+  /** @param {number[]} point */
+  const project = (point) => {
+    const [x, y, z] = point;
     const inv = 1 / (sz - z);
     return [
       mid + scale * (sx + (x - sx) * sz * inv),

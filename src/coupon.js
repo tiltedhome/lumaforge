@@ -84,6 +84,7 @@ function rectilinearSolid(boxes, exclusions) {
   };
 }
 
+/** @param {{lineWidth?: number, nozzle?: number}} options */
 export function buildCalibrationCoupon({ lineWidth, nozzle = 0.4 } = {}) {
   const width = lineWidth ?? nozzle;
   if (!Number.isFinite(width) || width < 0.1 || width > 2) {
