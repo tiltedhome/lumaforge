@@ -1,32 +1,37 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { join } from "node:path";
 import { buildGeometry, geometryDimensions } from "../src/geometry.js";
 import { createPattern, DEFAULT_PATTERN } from "../src/patterns.js";
-import { DEFAULT_PROJECT } from "../src/state.js";
+import { DEFAULT_PROJECT, freshProject } from "../src/state.js";
 import { encodeSTL } from "../src/exports.js";
 import { manufacturingReport } from "../src/validation.js";
 
 const run = promisify(execFile);
 const root = "examples";
-for (const [slug, name, shape, id, symmetry] of [
-  [
-    "harmonic-bloom",
-    "Harmonic bloom",
-    "round",
-    "harmonic-bloom",
-    DEFAULT_PATTERN.symmetry,
-  ],
-  ["square-resonance", "Square resonance", "square", "orbit", 7],
-]) {
-  const project = {
+function namedExample(name, shape, id, symmetry) {
+  return {
     ...DEFAULT_PROJECT,
     name,
     lightExit: "side",
     shape,
     pattern: { ...DEFAULT_PATTERN, id, symmetry },
   };
+}
+for (const [slug, project] of [
+  [
+    "harmonic-bloom",
+    namedExample(
+      "Harmonic bloom",
+      "round",
+      "harmonic-bloom",
+      DEFAULT_PATTERN.symmetry,
+    ),
+  ],
+  ["square-resonance", namedExample("Square resonance", "square", "orbit", 7)],
+  ["radial-fan", freshProject()],
+]) {
   const radius = geometryDimensions(project).wallRadius;
   const pattern = createPattern(project.pattern);
   const geometry = buildGeometry(project, (x, y) =>
@@ -44,8 +49,14 @@ for (const [slug, name, shape, id, symmetry] of [
   const files = [];
   for (const mesh of geometry.components) {
     const filename = mesh.name.toLowerCase().replace(/\s+/g, "-") + ".stl";
-    files.push(join(dir, filename));
-    await writeFile(join(dir, filename), encodeSTL(mesh));
+    const shared = slug === "radial-fan" && mesh !== geometry.housing;
+    const file = join(shared ? join(root, "harmonic-bloom") : dir, filename);
+    files.push(file);
+    const bytes = encodeSTL(mesh);
+    if (shared) {
+      if (!(await readFile(file)).equals(bytes))
+        throw Error("Shared part differs from the opening project: " + file);
+    } else await writeFile(file, bytes);
   }
   const { stdout } = await run(
     "python3",
@@ -79,6 +90,6 @@ for (const [slug, name, shape, id, symmetry] of [
     JSON.stringify(summary, null, 2) + "\n",
   );
   console.log(
-    `${name}: ${report.triangles} triangles, ${report.volumeCm3.toFixed(2)} cm³, ${geometry.mask.open} open cells`,
+    `${slug}: ${report.triangles} triangles, ${report.volumeCm3.toFixed(2)} cm³, ${geometry.mask.open} open cells`,
   );
 }

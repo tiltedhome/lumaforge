@@ -5,6 +5,7 @@
   "width": 96,
   "cornerRadius": 11,
   "depth": 44,
+  "throwRatio": 3,
   "thickness": 2,
   "emitterZ": 32,
   "buttonDiameter": 14,
