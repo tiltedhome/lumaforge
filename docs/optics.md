@@ -8,7 +8,7 @@ For verification the solver projects every triangle of each printable and hardwa
 
 The specified beam angle is the full width at half maximum. Emission follows cos(theta)^m, where m = log(0.5)/log(cos(beamAngle/2)). Irradiance includes a wall incidence cosine and inverse-square distance attenuation. Values are relative to an unobstructed on-axis pixel at the nominal emitter height, with a dimensionless brightness multiplier. Rendering exposure and wall color are display transforms. No calibrated lumen output, absolute lux, or thermal conclusion follows from this model.
 
-Precision uses equal-area samples of a uniformly emitting square die. A preview uses the die center. Geometry remains identical between modes. Pixel-center sampling and finite quadrature introduce spatial aliasing and banding near small apertures. The finite-source regression compares visibility to an independently integrated rectangular source across a straight edge.
+The interactive preview uses a 2 × 2 quadrature of a uniformly emitting square die at 384 × 384 wall samples. Precision publishes that preview immediately when cached, then refines to a 4 × 4 quadrature at 512 × 512. Each result uses an independent, complete sample grid. A one-sample solver request uses the die center for ideal-source validation. Geometry remains identical between modes. Pixel-center sampling and finite quadrature introduce spatial aliasing and banding near small apertures. The finite-source regression compares visibility to an independently integrated rectangular source across a straight edge.
 
 ## Default lamp operating envelope
 
