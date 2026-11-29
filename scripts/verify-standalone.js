@@ -13,7 +13,13 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+const run = promisify(execFile);
+async function inspect(path) {
+  const { stdout } = await run("python3", ["tests/read_models.py", path]);
+  return JSON.parse(stdout)[0];
+}
 import assert from "node:assert/strict";
 
 const types = { chromium, firefox, webkit };
@@ -100,16 +106,36 @@ try {
       await page.getByRole("button", { name: /Housing STL/ }).click();
       const stl = join(dir, name + ".stl");
       await (await download).saveAs(stl);
-      const [decoded] = JSON.parse(
-        execFileSync("python3", ["tests/read_models.py", stl], {
-          encoding: "utf8",
-        }),
-      );
+      const decoded = await inspect(stl);
       assert(
         decoded.triangles > 1000 &&
           decoded.watertight &&
           decoded.signed_volume > 0,
       );
+      if (await page.locator("#dialog").evaluate((d) => d.open))
+        await page.locator("#close").click();
+      await page.locator(".workspace-tool-link").click();
+      const relief = page.frameLocator("iframe");
+      await relief
+        .getByRole("button", { name: "Wall light", exact: true })
+        .click();
+      await relief
+        .locator("#light-scale")
+        .filter({ hasText: /relative peak/ })
+        .waitFor();
+      const sleeveFile = join(dir, name + "-relief.stl");
+      const reliefDownload = page.waitForEvent("download");
+      await relief.locator("#download").click();
+      await (await reliefDownload).saveAs(sleeveFile);
+      const sleeve = await inspect(sleeveFile);
+      assert(
+        sleeve.triangles >= 1000 &&
+          sleeve.watertight &&
+          sleeve.vertex_manifold &&
+          sleeve.signed_volume > 0,
+      );
+      await relief.getByRole("link", { name: /Design Studio/ }).click();
+      await page.locator("iframe").waitFor({ state: "detached" });
       assert.deepEqual(requests, [], "HTTP requests in standalone");
       assert.deepEqual(errors, []);
       const output = {
@@ -119,6 +145,8 @@ try {
         dimmedPixels: dimmed,
         triangles: decoded.triangles,
         bytes: (await readFile(stl)).length,
+        sleeveTriangles: sleeve.triangles,
+        sleeveDigest: sleeve.digest,
         sha256Triangles: decoded.digest,
       };
       console.log(JSON.stringify(output));
