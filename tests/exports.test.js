@@ -77,6 +77,7 @@ for (const shape of ["round", "square"]) {
         for (const stats of [stl, mf, gl]) {
           assert.equal(stats.triangles, components[i].indices.length / 3);
           assert.equal(stats.watertight, true);
+          assert.equal(stats.vertex_manifold, true);
           assert(stats.signed_volume > 0);
         }
         assert(
@@ -90,7 +91,11 @@ for (const shape of ["round", "square"]) {
 test("ZIP independently verifies CRCs, parts, millimeter model and portable project", () => {
   temporary((dir) => {
     const path = join(dir, "kit.zip"),
-      project = { version: 1, pattern: { text: "<flower>🌷" } };
+      project = {
+        version: 2,
+        lightExit: "side",
+        pattern: { text: "<flower>🌷" },
+      };
     writeFileSync(path, encodeKit({ components: [tetra] }, project));
     const data = JSON.parse(
       python([
@@ -100,7 +105,7 @@ import sys,json
 from io import BytesIO
 with ZipFile(sys.argv[1]) as z:
  assert z.testzip() is None
- assert 'ASSEMBLY.txt' in z.namelist()
+ assert b'slotted outer sleeve' in z.read('ASSEMBLY.txt')
  assert any(n.endswith('.stl') for n in z.namelist())
  with ZipFile(BytesIO(z.read('assembly.3mf'))) as m:
   assert b'A&amp;B &lt;mount&gt;' in m.read('3D/3dmodel.model')
@@ -159,4 +164,39 @@ test("support screening excludes the bed and responds to print direction", () =>
   ).parts[0];
   assert.equal(front.support.areaMm2, 0);
   assert.equal(front.support.bedContactMm2, 0);
+});
+
+test("independent STL vertex audit detects two closed solids joined only at a point", () => {
+  temporary((dir) => {
+    const opposite = {
+      ...tetra,
+      positions: tetra.positions.map((value) => -value),
+      indices: new Uint32Array(tetra.indices),
+    };
+    for (let i = 0; i < opposite.indices.length; i += 3) {
+      const a = opposite.indices[i];
+      opposite.indices[i] = opposite.indices[i + 1];
+      opposite.indices[i + 1] = a;
+    }
+    const path = join(dir, "point-contact.stl");
+    writeFileSync(path, encodeSTL([tetra, opposite]));
+    const [stats] = JSON.parse(python(["tests/read_models.py", path]));
+    assert.equal(stats.watertight, true);
+    assert.equal(stats.vertex_manifold, false);
+  });
+});
+
+test("horizontal print layers expose the open edge of a missing facet", () => {
+  temporary((dir) => {
+    const path = join(dir, "open-facet.stl");
+    writeFileSync(
+      path,
+      encodeSTL({ ...tetra, indices: tetra.indices.slice(0, -3) }),
+    );
+    const [slices] = JSON.parse(
+      python(["scripts/slice_audit.py", "0.2", path]),
+    );
+    assert.equal(slices.layers, 50);
+    assert.equal(slices.layersWithBrokenLoops, 50);
+  });
 });

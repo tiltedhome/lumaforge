@@ -4,7 +4,7 @@ import json
 import math
 import struct
 import sys
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
@@ -14,17 +14,33 @@ def inspect(triangles):
     digest = hashlib.sha256()
     edges = Counter()
     vertices = set()
+    links = defaultdict(dict)
+    repeated_link = False
     signed_volume = 0.0
     for a, b, c in triangles:
         assert all(math.isfinite(s) for p in (a, b, c) for s in p)
         digest.update(struct.pack('<9f', *a, *b, *c))
         vertices.update((a, b, c))
+        for vertex, start, end in ((a,b,c), (b,c,a), (c,a,b)):
+            if start in links[vertex]:
+                repeated_link = True
+            links[vertex][start] = end
         for start, end in ((a, b), (b, c), (c, a)):
             edges[start, end] += 1
         signed_volume += (a[0] * (b[1] * c[2] - b[2] * c[1])
                           + a[1] * (b[2] * c[0] - b[0] * c[2])
                           + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6
-    return dict(digest=digest.hexdigest(), watertight=all(s != e and count == 1 and edges[e, s] == 1
+    def single_cycle(successors):
+        start = next(iter(successors))
+        seen = set()
+        p = start
+        while p in successors and p not in seen:
+            seen.add(p)
+            p = successors[p]
+        return p == start and len(seen) == len(successors)
+
+    vertex_manifold = not repeated_link and all(single_cycle(link) for link in links.values())
+    return dict(vertex_manifold=vertex_manifold, digest=digest.hexdigest(), watertight=all(s != e and count == 1 and edges[e, s] == 1
                                for (s, e), count in edges.items()),
                 vertices=len(vertices), triangles=sum(edges.values()) // 3,
                 signed_volume=signed_volume)

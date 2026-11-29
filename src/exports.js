@@ -299,15 +299,22 @@ export function encodeKit(geometry, project) {
       .replace(/^-|-$/g, "");
     return [`parts/${i + 1}-${slug}.stl`, encodeSTL(mesh)];
   });
+  const printPath =
+    (project.lightExit ?? (project.version === 1 ? "rear" : "side")) === "rear"
+      ? "Rear exit: inspect the annular apertures in the rear mask and keep their light paths clear."
+      : "Side exit: the solid rear baffle and slotted outer sleeve form one housing. Keep wires clear of the inside of the sleeve and inspect every lateral aperture for support debris.";
   const instructions = [
     "LumaForge / prototype assembly",
     "",
     "All STL coordinates are millimeters. The 3MF preserves the assembly and units.",
     "Place each part on its print bed separately. Choose print orientation, supports, perimeters and infill in your slicer.",
-    "Dry fit the wall mount, housing and front cover. Measure actual electronics, fastener clearance, wall-anchor load capacity and retention.",
+    printPath,
+    "Mount the rear flange with anchors matched to the wall. Seat the center bore over the post shoulder and check engagement of its split fingers before adding the cap. Measure actual screw clearance and holding force.",
+    "Attach the heatsink to the cap with the sized carrier spacers and four M2 fasteners. Verify stack dimensions, insulation, screw lengths and switch travel with your real components.",
+    "Check the cap tabs in the housing rim. Prototype their pull-off force and repeated flex with the intended material and layer direction.",
     "Aim one 3535-class LED toward the mounting wall. Fit its metal-core board to a separately rated metal heatsink with the required thermal interface.",
     "Provide a current-regulated LED driver with compatible PWM dimming, USB-C sink power protection and an insulated ESP32-S3/button circuit.",
-    "Secure wiring with strain relief. Keep the optical annulus unobstructed. Use a current-limited test supply and thermally qualify the fully assembled lamp at continuous maximum output.",
+    "Secure wiring with strain relief. Route leads through the center post and configured cable exit. Use a current-limited test supply and thermally qualify the fully assembled lamp at continuous maximum output.",
     "The printed parts need hardware-specific attachment, wiring and thermal qualification. See docs/ASSEMBLY.md in the source for commissioning details.",
     "",
   ].join("\n");

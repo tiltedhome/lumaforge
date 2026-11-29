@@ -121,8 +121,16 @@ export function manufacturingReport(geometry, project = {}) {
       );
     }
   }
+  const sampledOpening = geometry.mask?.minimumSampledOpening;
+  if (Number.isFinite(sampledOpening)) {
+    check(
+      "Sampled aperture width",
+      sampledOpening >= p.nozzle ? "pass" : "warn",
+      `Narrowest measured single-cell opening ${sampledOpening.toFixed(2)} mm · nozzle ${p.nozzle} mm. Slicer compensation and flow can close small openings.`,
+    );
+  }
   const warnings = geometry.stats?.warnings ?? [];
-  for (const detail of warnings) check("Assembly clearance", "warn", detail);
+  for (const detail of warnings) check("Design check", "warn", detail);
   check(
     "Thermal qualification",
     "warn",
