@@ -16,6 +16,10 @@ The web distribution serves `index.html` at its root. For a local preview, serve
 4. Switch to **Model** for wireframe, section, transparency and exploded views. On desktop the comparison button places the model beside the projection. Switch to **Manufacturing** for geometric checks, support estimates and a map of optical misses.
 5. Use **Export design** for individual binary STLs, an assembled STL, millimeter 3MF, GLB, the assembly ZIP, target SVG or PNG, wall irradiance SVG or PNG, and editable JSON. Print parts separately. Use the 3MF for explicit units and part identity.
 
+**Grayscale relief** opens a separate designer for a removable, variable-thickness sidewall sleeve and its windowed carrier. Import a grayscale image or try the procedural example. Compare the printable thickness map with the estimated direct light on the wall, then download the sleeve and carrier. Measure transmission for the chosen filament using the [0.4 mm calibration coupon](examples/calibration-coupon-0.4mm.stl) and [measurement guide](docs/CALIBRATION_COUPON.md). [Open the relief designer](https://tiltedhome.github.io/lumaforge/relief.html)
+
+**Projection reach** adjusts the physical opening heights. On the default round lamp the outer radius can go from 96 to 288 mm. A 0.4 mm nozzle can produce thin perimeters. At 100 mm radius, the default opaque-stencil design has conservative stroke estimates of 5.62 mm tangentially and 8.03 mm radially. Source size, the angle to the wall and the sampled sleeve geometry all affect the result. [Detail estimates and assumptions](docs/optics.md)
+
 Older projects retain their original rear-face openings when reopened. Changing **Light exits** to **Sidewall** rebuilds the physical housing using the saved pattern. Undo restores the previous design.
 
 Projects autosave on this device. **Project → Download project** creates a portable copy containing artwork pixels and all design parameters. **Open project** restores it. The library can save named local presets and explore seeded variations.
