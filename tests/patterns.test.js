@@ -1,7 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { compileExpression } from "../src/expression.js";
-import { createPattern, PRESETS, randomSequence } from "../src/patterns.js";
+import {
+  createPattern,
+  PRESETS,
+  randomSequence,
+  supportsParameter,
+} from "../src/patterns.js";
 import { rasterDimensions } from "../src/artwork.js";
 
 test("numeric grammar has right-associative powers, unary signs, constants and named functions", () => {
@@ -197,4 +202,48 @@ test("artwork smoothing precedes thresholding and simplification removes isolate
   const filtered = createPattern({ ...project, minIslandArea: 3 });
   assert.equal(filtered(...point(1, 1)), false);
   assert.equal(filtered(...point(3, 3)), true);
+});
+test("preset inspector exposes only meaningful parameter families", () => {
+  for (const { id } of PRESETS) {
+    assert.equal(supportsParameter(id, "scale"), true);
+    assert.equal(supportsParameter(id, "rotation"), true);
+  }
+  assert.equal(supportsParameter("sunflower", "density"), true);
+  assert.equal(supportsParameter("text", "symmetry"), false);
+  assert.equal(supportsParameter("waves", "seed"), false);
+  assert.equal(supportsParameter("labyrinth", "seed"), true);
+  assert.equal(
+    supportsParameter(
+      { id: "equation", mode: "implicit", expression: "x>0" },
+      "apertureWidth",
+    ),
+    false,
+  );
+  assert.equal(
+    supportsParameter({ id: "equation", expression: "a*cos(k*t)" }, "symmetry"),
+    true,
+  );
+  assert.equal(
+    supportsParameter(
+      { id: "equation", expression: "a*cos(k*t)", parameters: { k: 5 } },
+      "symmetry",
+    ),
+    false,
+  );
+  assert.equal(
+    supportsParameter({ id: "equation", expression: "a*cos(t)" }, "symmetry"),
+    false,
+  );
+});
+test("implicit definitions and equalities describe the same zero level set", () => {
+  const masks = [
+    "f(x,y) = x*x+y*y-0.42",
+    "x*x+y*y = 0.42",
+    "x*x+y*y-0.42 = 0",
+  ].map((expression) =>
+    sample({ id: "equation", mode: "implicit", expression }),
+  );
+  assert.ok(masks[0].includes("1"));
+  assert.equal(masks[0], masks[1]);
+  assert.equal(masks[1], masks[2]);
 });

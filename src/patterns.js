@@ -34,6 +34,62 @@ export const DEFAULT_PATTERN = Object.freeze({
   expression: "0.64 + 0.26*cos(k*theta)",
   text: "LUMA",
 });
+const controlsByPreset = {
+  "harmonic-bloom": [
+    "symmetry",
+    "complexity",
+    "density",
+    "phase",
+    "harmonics",
+    "curvature",
+  ],
+  rosette: ["symmetry", "phase", "harmonics", "curvature"],
+  spirograph: ["symmetry", "phase"],
+  orbit: ["symmetry", "phase", "density"],
+  sunflower: ["phase", "density"],
+  voronoi: ["density", "seed"],
+  flower: [],
+  branches: ["symmetry", "phase", "randomness", "seed", "recursionDepth"],
+  labyrinth: ["complexity", "density", "seed"],
+  waves: ["complexity", "density", "phase"],
+  text: [],
+  artwork: [],
+  equation: ["symmetry", "harmonics", "phase", "seed"],
+};
+// Accept the project pattern as well as the preset ID for expression-specific controls.
+export function supportsParameter(pattern, key) {
+  const id = typeof pattern === "string" ? pattern : pattern?.id;
+  if (!Object.hasOwn(controlsByPreset, id)) return false;
+  if (key === "rotation" || key === "scale") return true;
+  const eq = id === "equation" && typeof pattern === "object" ? pattern : null;
+  const source = eq
+    ? String(eq.expression ?? DEFAULT_PATTERN.expression) +
+      (eq.mode === "parametric" ? " " + (eq.expressionY || "") : "")
+    : "";
+  if (key === "apertureWidth" || key === "negativeSpace")
+    return (
+      id !== "text" &&
+      id !== "artwork" &&
+      !(eq?.mode === "implicit" && /[<>]/.test(source))
+    );
+  if (!controlsByPreset[id].includes(key)) return false;
+  if (eq) {
+    const variable = {
+      symmetry: "k",
+      harmonics: "m",
+      phase: "delta",
+      seed: "seed",
+    }[key];
+    if (key === "phase" && /\bphase\b/.test(source)) return true;
+    const namedTokens =
+      source.replaceAll("δ", "delta").match(/[a-zA-Z][a-zA-Z0-9_]*/g) || [];
+    return (
+      namedTokens.some(token => token === variable) &&
+      !Object.hasOwn(eq.parameters || {}, variable)
+    );
+  }
+  return true;
+}
 const tau = 2 * Math.PI;
 const bound = (v, min, max, dflt) =>
   Number.isFinite(+v) ? Math.max(min, Math.min(max, +v)) : dflt;
@@ -281,10 +337,10 @@ function makeField(p) {
     bound(p.apertureWidth, 0.005, 0.2, 0.052) *
     0.5 *
     (0.6 + 0.8 * bound(p.negativeSpace, 0, 1, 0.5));
-  const curvePower = bound(p.curvature, 0.4, 2, 1);
+  const curvePower = bound(p.curvature, 0.3, 2, 1);
   const rng = randomSequence(p.seed);
   const noise = bound(p.randomness, 0, 1, 0.5);
-  const harmonics = Math.round(bound(p.harmonics, 1, 6, 2));
+  const harmonics = Math.round(bound(p.harmonics, 1, 8, 2));
   if (p.id === "text") return lettering(p.text, p.textLayout === "radial");
   if (p.id === "artwork")
     return maskField(
@@ -294,10 +350,17 @@ function makeField(p) {
       Math.round(bound(p.minIslandArea, 0, 64, 0)),
     );
   if (p.id === "equation") {
-    const source = String(p.expression)
-      .replace(/^\s*(?:r\((?:theta|θ)\)|[xy]\(t\)|y)\s*=\s*/, "")
-      .replace(/^\s*f\(x,\s*y\)\s*=\s*/, "")
-      .replace(/(?<![<>])=\s*0\s*$/, "");
+    let source = String(p.expression);
+    if (p.mode === "implicit") {
+      source = source.replace(/^\s*f\(x,\s*y\)\s*=\s*/, "");
+      const equality = source.match(/^([^<>=]+)=([^<>=]+)$/);
+      if (equality) source = "(" + equality[1] + ")-(" + equality[2] + ")";
+    } else {
+      source = source.replace(
+        /^\s*(?:r\((?:theta|θ)\)|[xy]\(t\)|y)\s*=\s*/,
+        "",
+      );
+    }
     const evaluate = compileExpression(source);
     const ctx = {
       x: 0,

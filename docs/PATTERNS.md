@@ -30,7 +30,7 @@ Use explicit multiplication, radians, and parentheses for function arguments. Th
 | Implicit band | `x*x+y*y-0.42` | Samples near a zero level set |
 | Implicit predicate | `sin(k*x)+cos(m*y)>c` | Filled region satisfying the inequality |
 
-Expressions and imported artwork update after **Apply**. For equations, Ctrl+Enter or Command+Enter also applies changes. The equation parameters include a, b, c, k, m, A, B and delta. The width of an implicit band is a scalar-value tolerance, so scaling the entire expression changes its line width.
+Expressions and imported artwork update after **Apply**. For equations, Ctrl+Enter or Command+Enter also applies changes. The equation parameters include a, b, c, k, m, A, B and delta. In implicit mode, a bare field, a definition such as `f(x,y) = x*x+y*y-0.42`, or an equality such as `x*x+y*y = 0.42` all describe the same zero contour. The width of an implicit band is a scalar-value tolerance, so scaling the entire expression changes its line width.
 
 ## Combining patterns
 
