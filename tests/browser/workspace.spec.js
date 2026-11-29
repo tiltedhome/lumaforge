@@ -53,3 +53,44 @@ test("mobile bottom sheet edits the active housing and returns to the projection
   await expect(page.locator("#stage")).not.toHaveClass(/loading/);
   await expect(page.locator("#scene")).toBeVisible();
 });
+
+test("opening an original project preserves rear exit and converting exposes the sidewall", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop-chromium",
+    "Project migration and side inspection",
+  );
+  await page.goto("./");
+  await expect(page.getByLabel("Light exits")).toHaveValue("side");
+  await page.locator("#projects").click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /Open project/ }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "original.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({ version: 1, pattern: { id: "harmonic-bloom" } }),
+    ),
+  });
+  await expect(page.getByLabel("Light exits")).toHaveValue("rear");
+  await page.getByLabel("Light exits").selectOption("side");
+  await page
+    .locator("#controls-tabs")
+    .getByRole("button", { name: "Light", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Inspect sidewall" }).click();
+  await expect(
+    page.locator("#views").getByRole("button", { name: "Model", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#caption")).toHaveText(/SIDE/);
+  await page
+    .locator("#views")
+    .getByRole("button", { name: "Projection", exact: true })
+    .click();
+  await expect(page.locator("#caption")).toHaveText(/PERSPECTIVE/);
+  await page.reload();
+  await expect(page.getByLabel("Light exits")).toHaveValue("side");
+});

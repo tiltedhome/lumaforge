@@ -36,7 +36,7 @@ let project = await loadProject(),
   view = "Projection",
   section = "Pattern",
   precision = false,
-  perspective = true;
+  cameraName = "Perspective";
 let revision = 0,
   timer,
   worker,
@@ -57,7 +57,7 @@ const preset = (id) => PRESETS.find((x) => x.id === id) || PRESETS[0];
 const renderer = createRenderer($("#scene"), {
   onToggle: () => toggleLED(),
   onCameraChange: (name) => {
-    perspective = name === "Perspective";
+    cameraName = name;
     $("#caption").textContent = name.toUpperCase();
   },
 });
@@ -267,6 +267,8 @@ function toggleLED() {
 }
 function chooseView(name) {
   view = name;
+  if (view === "Projection" && cameraName === "Side")
+    renderer.setCamera("perspective");
   $("#compare").hidden = view !== "Projection";
   $("#compare-scene").hidden = !comparing || view !== "Projection";
   $("#stage").classList.toggle("split", comparing && view === "Projection");
@@ -296,9 +298,9 @@ function chooseView(name) {
   $("#caption").textContent =
     view === "Pattern"
       ? "WALL COORDINATES"
-      : perspective
-        ? "PERSPECTIVE"
-        : "FRONT VIEW";
+      : cameraName === "Front"
+        ? "FRONT VIEW"
+        : cameraName.toUpperCase();
   if (view === "Pattern") selectSection("Pattern");
   else if (view === "Model") selectSection("Housing");
   else if (view === "Manufacturing") selectSection("Print");
@@ -547,6 +549,20 @@ function renderControls() {
   } else if (section === "Light") {
     const g = fieldset(c, "Single LED");
     lightExitControl(g);
+    if (project.lightExit === "side") {
+      const row = el("div", "aux-actions");
+      row.append(
+        btn("Inspect sidewall", () => {
+          if (mobileSheet.open) mobileSheet.close();
+          chooseView("Model");
+          renderer.setCamera("side");
+          $("#scene").focus({ preventScroll: true });
+          if (matchMedia("(max-width:760px)").matches)
+            $("#stage").scrollIntoView({ block: "center" });
+        }),
+      );
+      g.append(row);
+    }
     toggle(g, "Emitter enabled", project.led, toggleLED);
     range(g, "Brightness", "brightness", 0.1, 2, 0.05, "×");
     range(
@@ -1089,12 +1105,9 @@ $("#quality").onclick = () => {
 $("#zin").onclick = () => renderer.zoom(1.2);
 $("#zout").onclick = () => renderer.zoom(1 / 1.2);
 $("#orbit").onclick = () => {
-  perspective = !perspective;
-  renderer.setCamera(perspective ? "perspective" : "front");
-  $("#caption").textContent = perspective ? "PERSPECTIVE" : "FRONT VIEW";
+  renderer.setCamera(cameraName === "Perspective" ? "front" : "perspective");
 };
 $("#reset").onclick = () => {
-  perspective = false;
   renderer.reset();
   renderer.setCamera("front");
   $("#caption").textContent = "FRONT VIEW";
