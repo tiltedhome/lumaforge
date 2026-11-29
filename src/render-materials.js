@@ -48,11 +48,12 @@ export function coat(project) {
 export function meshesForScene(state) {
   const { geometry, project, view, settings } = state;
   if (!geometry) return [];
-  const hardware = settings.hardware !== false ? geometry.hardware || [] : [];
+  const inspect = view === "model";
+  const hardware =
+    inspect && settings.hardware === false ? [] : geometry.hardware || [];
   return [...geometry.components, ...hardware]
     .map((mesh, i) => {
       const name = (mesh.name || "").toLowerCase();
-      const inspect = view === "model";
       let offset = 0;
       if (inspect && settings.exploded) {
         if (name.includes("cap")) offset = 48;
@@ -71,5 +72,5 @@ export function meshesForScene(state) {
           inspect && settings.transparent && i < geometry.components.length,
       };
     })
-    .filter((item) => settings.visible?.[item.mesh.name] !== false);
+    .filter((item) => !inspect || settings.visible?.[item.mesh.name] !== false);
 }
