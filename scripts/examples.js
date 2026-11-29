@@ -11,7 +11,7 @@ import { manufacturingReport } from "../src/validation.js";
 
 const root = "examples";
 for (const [slug, name, shape, id, symmetry] of [
-  ["harmonic-bloom", "Harmonic bloom", "round", "harmonic-bloom", 12],
+  ["harmonic-bloom", "Harmonic bloom", "round", "harmonic-bloom", DEFAULT_PATTERN.symmetry],
   ["square-resonance", "Square resonance", "square", "orbit", 7],
 ]) {
   const project = {

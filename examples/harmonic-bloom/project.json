@@ -27,7 +27,7 @@
   "bridgeWidth": 1.2,
   "pattern": {
     "id": "harmonic-bloom",
-    "symmetry": 12,
+    "symmetry": 8,
     "complexity": 3,
     "density": 0.55,
     "scale": 1,
