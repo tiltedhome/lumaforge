@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#181a17" />
+    <title>Grayscale sleeve · LumaForge</title>
+    <link rel="icon" href="./assets/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/relief-editor.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="./index.html"
+        ><img
+          src="./assets/mark.svg"
+          width="32"
+          height="32"
+          alt=""
+        />LumaForge</a
+      ><a class="return" href="./index.html">← Design Studio</a>
+    </header>
+    <main>
+      <div class="title">
+        <div>
+          <h1>Grayscale sleeve</h1>
+          <p>
+            Shape a translucent insert with a photograph or a continuous tone
+            pattern.
+          </p>
+        </div>
+        <button id="download" class="primary" disabled>
+          ↓ Download sleeve STL
+        </button>
+      </div>
+      <div class="workspace">
+        <section class="viewport" aria-label="Sleeve inspection">
+          <div class="tabs" role="group" aria-label="Preview mode">
+            <button data-view="map" aria-pressed="true">Thickness map</button
+            ><button data-view="mesh" aria-pressed="false">3D sleeve</button
+            ><button data-view="light" aria-pressed="false">Wall light</button>
+          </div>
+          <div class="stage">
+            <div id="map-view" class="chart">
+              <div class="chart-head">
+                <strong>Unwrapped material thickness</strong><span>mm</span>
+              </div>
+              <div class="plot-frame">
+                <span class="edge">FRONT EDGE</span
+                ><canvas
+                  id="map"
+                  aria-label="Unwrapped sleeve thickness across azimuth and height"
+                ></canvas
+                ><span class="edge">WALL EDGE</span>
+              </div>
+              <div class="axis">
+                <span>0°</span><span>90°</span><span>180°</span><span>270°</span
+                ><span>360°</span>
+              </div>
+              <div class="legend">
+                <span id="legend-thin">Thin</span><i></i
+                ><span id="legend-thick">Thick</span>
+              </div>
+            </div>
+            <div id="mesh-view" hidden>
+              <canvas
+                tabindex="0"
+                id="mesh"
+                aria-label="Printable sleeve mesh. Drag or use arrow keys to orbit. Plus and minus zoom."
+              ></canvas
+              ><button id="camera">Reset camera</button>
+            </div>
+            <div id="light-view" class="chart" hidden>
+              <div class="chart-head">
+                <strong>Estimated direct wall light</strong
+                ><span>wall plane</span>
+              </div>
+              <canvas
+                id="light"
+                aria-label="Direct wall irradiance through the sleeve and assembled carrier"
+              ></canvas
+              ><small id="light-scale"></small>
+            </div>
+          </div>
+          <p id="caption">
+            The horizontal axis follows the sleeve around one full turn. Light
+            tones indicate thinner material.
+          </p>
+          <div class="metrics">
+            <div><small>Outer width</small><b id="width-result">—</b></div>
+            <div><small>Sleeve height</small><b id="height-result">—</b></div>
+            <div><small>Printable mesh</small><b id="triangles">—</b></div>
+          </div>
+        </section>
+        <aside>
+          <h2>Sleeve settings</h2>
+          <fieldset>
+            <legend>Artwork</legend>
+            <div class="art-source">
+              <canvas
+                id="source"
+                width="96"
+                height="96"
+                aria-label="Source grayscale artwork"
+              ></canvas>
+              <div>
+                <strong id="source-name">Contour study</strong
+                ><small id="source-detail">Procedural grayscale</small>
+              </div>
+            </div>
+            <div class="tools">
+              <button id="upload">Open image</button
+              ><button id="demo">Use demo</button>
+            </div>
+            <input
+              type="file"
+              accept="image/png,image/jpeg,.png,.jpg,.jpeg"
+              id="file"
+              hidden
+            /><small>PNG or JPEG · up to 2 MiB and 4 megapixels</small
+            ><label
+              >Artwork placement<select id="placement">
+                <option value="wall">Wall coordinates</option>
+                <option value="panel">Upper picture panel</option>
+              </select></label
+            ><small id="placement-note"></small
+            ><label class="check"
+              ><input type="checkbox" id="invert" />Invert grayscale</label
+            >
+          </fieldset>
+          <fieldset>
+            <legend>Print geometry</legend>
+            <label
+              >Housing shape<select id="shape">
+                <option value="round">Round</option>
+                <option value="square">Rounded square</option>
+              </select></label
+            >
+            <label
+              ><span id="size-label">Housing diameter</span
+              ><span
+                ><input
+                  type="number"
+                  id="size"
+                  min="60"
+                  max="160"
+                  step="1"
+                  required
+                />
+                mm</span
+              ></label
+            >
+            <label
+              >Minimum thickness<span
+                ><input
+                  type="number"
+                  id="min-t"
+                  min="0.4"
+                  max="3.2"
+                  step="0.05"
+                  value="0.8"
+                  required
+                />
+                mm</span
+              ></label
+            >
+            <label
+              >Maximum thickness<span
+                ><input
+                  type="number"
+                  id="max-t"
+                  min="0.4"
+                  max="3.2"
+                  step="0.05"
+                  value="2.0"
+                  required
+                />
+                mm</span
+              ></label
+            >
+            <label
+              >Assembly clearance<span
+                ><input
+                  type="number"
+                  id="clearance"
+                  min="0.15"
+                  max="1.2"
+                  step="0.05"
+                  value="0.35"
+                  required
+                />
+                mm</span
+              ></label
+            >
+            <label
+              >Mesh detail<select id="quality">
+                <option value="standard">Standard</option>
+                <option value="fine">Fine · nozzle pitch</option>
+              </select></label
+            >
+            <small id="sampling"></small>
+          </fieldset>
+          <details id="calibration">
+            <summary>Material transmission</summary>
+            <p>
+              Print the
+              <a
+                href="./examples/calibration-coupon-0.4mm.stl"
+                download="lumaforge-calibration-coupon.stl"
+                >calibration coupon</a
+              >
+              in the chosen filament. Record the band, clear and covered
+              readings at normal incidence, using the same linear detector
+              scale. For measured band thickness <var>d</var> in mm, use
+              <span class="formula"
+                >100 × [(band − covered) / (clear − covered)]<sup
+                  >1/d</sup
+                ></span
+              >
+              as the transmission percentage per millimeter.
+            </p>
+            <label
+              >Transmission per mm<span
+                ><input
+                  type="number"
+                  id="transmission"
+                  min="1"
+                  max="99"
+                  value="50"
+                  step="1"
+                  required
+                />
+                %</span
+              ></label
+            ><small id="calibration-note"
+              >50% is an assumed starting value.</small
+            >
+          </details>
+          <fieldset>
+            <legend>Matching assembly</legend>
+            <p>
+              The insert fits the six-window carrier. Print the carrier in
+              opaque material and the insert in translucent material.
+            </p>
+            <button id="carrier" disabled>↓ Download carrier STL</button>
+            <details>
+              <summary>Mount and front cap</summary>
+              <div class="tools">
+                <button id="mount" disabled>Mount STL</button
+                ><button id="cap" disabled>Front cap STL</button>
+              </div>
+            </details>
+          </fieldset>
+        </aside>
+      </div>
+      <p id="status" role="status" aria-live="polite">Generating sleeve…</p>
+      <p id="warnings"></p>
+    </main>
+    <script type="module" src="./src/relief-editor.js"></script>
+  </body>
+</html>

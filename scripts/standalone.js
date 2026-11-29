@@ -16,11 +16,12 @@ const mime = {
   ".woff": "font/woff",
   ".json": "application/json",
   ".wasm": "application/wasm",
+  ".stl": "application/octet-stream",
 };
 
-export function standalone(directory = "dist") {
+function packagePage(directory, entryFile) {
   const root = resolve(directory),
-    htmlFile = resolve(root, "index.html");
+    htmlFile = resolve(root, entryFile);
   const records = [],
     registered = new Map(),
     active = new Set();
@@ -233,6 +234,13 @@ export function standalone(directory = "dist") {
     /(<(?:link|img)\b[^>]*?\s(?:src|href)=)(["'])(.*?)\2/gi,
     (_, prefix, q, spec) => prefix + q + asset(local(spec, htmlFile)) + q,
   );
+  html = html.replace(/<a\b[^>]*>/gi, (tag) => {
+    if (!/\bdownload(?:\s|=|>)/i.test(tag)) return tag;
+    return tag.replace(
+      /\bhref=(["'])([^"']+)\1/i,
+      (_, q, spec) => "href=" + q + asset(local(spec, htmlFile)) + q,
+    );
+  });
   let entries = 0;
   html = html.replace(
     /<script\b([^>]*?)src=(["'])(.*?)\2([^>]*)>\s*<\/script>/gi,
@@ -253,8 +261,71 @@ await import(urls[${entry}]);
     },
   );
   if (entries !== 1) throw Error("Expected a single studio entry module.");
+  return html;
+}
+
+// A local file can carry both pages. An embedded same-origin document mounts
+// only while its tool is open, so the base document retains its editor state.
+function embedSibling(base, sibling, link, back, hash) {
+  const html = JSON.stringify(sibling).replace(/</g, "\\u003c");
+  const script = `<script>
+(() => {
+ const link=${JSON.stringify(link)}, back=${JSON.stringify(back)}, hash=${JSON.stringify(hash)};
+ const html=${html};
+ let frame,trigger,locked=[];
+ function matches(event,path){
+   const a=event.target.closest?.('a[href]');
+   return a && a.getAttribute('href')===path;
+ }
+ function sync(){
+  if(location.hash===hash){
+   if(frame)return;
+   trigger=document.activeElement;
+   frame=document.createElement('iframe');
+   frame.title='LumaForge '+(hash==='#sleeve'?'grayscale sleeve':'design studio');
+   frame.style.cssText='position:fixed;inset:0;width:100%;height:100%;border:0;z-index:2147483647;background:#151713;';
+   locked=Array.from(document.body.children).filter(n=>!n.inert && !['SCRIPT','STYLE'].includes(n.tagName));
+   for(const element of locked)element.inert=true;
+   document.documentElement.style.overflow='hidden';
+   frame.addEventListener('load',()=>{
+    const doc=frame.contentDocument;
+    if(!doc)return;
+    doc.addEventListener('click',event=>{
+     if(matches(event,back)){event.preventDefault();location.hash='';}
+    },true);
+    frame.focus();
+   });
+   frame.srcdoc=html;document.body.append(frame);
+  }else if(frame){
+   frame.remove();frame=null;
+   for(const element of locked)element.inert=false;
+   document.documentElement.style.overflow='';
+   trigger?.focus?.();
+  }
+ }
+ document.addEventListener('click',event=>{
+   if(matches(event,link)){event.preventDefault();location.hash=hash;}
+ },true);
+ addEventListener('hashchange',sync);
+ sync();
+})();
+</script>`;
+  return base.replace("</body>", () => script + "</body>");
+}
+
+export function standalone(directory = "dist") {
+  const root = resolve(directory),
+    main = packagePage(root, "index.html"),
+    relief = packagePage(root, "relief.html");
   const output = resolve(root, "lumaforge-offline.html");
-  writeFileSync(output, html);
+  writeFileSync(
+    output,
+    embedSibling(main, relief, "./relief.html", "./index.html", "#sleeve"),
+  );
+  writeFileSync(
+    resolve(root, "relief-offline.html"),
+    embedSibling(relief, main, "./index.html", "./relief.html", "#studio"),
+  );
   return output;
 }
 
