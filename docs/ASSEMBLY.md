@@ -1,0 +1,42 @@
+# Lamp prototype assembly
+
+## Before printing
+
+The wall lies at z = 0 mm. The source faces the wall. Light spreads from the raised emitter through openings in the annular rear mask to the surrounding wall. The hollow center post occupies the middle of this light path. An opaque front cover shields the room-facing side. A sealed prototype needs a thermal test under its final mounting conditions.
+
+Inspect each component independently in a slicer. Import STL coordinates as millimeters. The 3MF records millimeters and component identities. The GLB uses meters and a Y-up viewing frame. The geometry is preserved in assembly coordinates, so arrange individual components on the print bed and select orientations before slicing. Preview every first layer, bridge and overhang. The print time in the studio estimates extrusion travel from nominal deposited volume; your slicer will account for supports, infill, travel, acceleration and cooling.
+
+## Fit and mounting
+
+1. Measure the actual metal-core LED board, sink, driver, development board, switch, connector, fasteners and insulated leads. Include the connector plug and cable bend allowance. Adjust envelopes and print a fit coupon before making the housing.
+2. Print the mount, housing and cover separately. Remove supports, deburr the light openings, and check the central bore, mount and cover fit while the assembly is unpowered. Select wall anchors and fasteners for the actual substrate and weight. Check that screw heads and wire routes clear the mask.
+3. Fit the LED board to a metal heatsink using its specified interface material, electrical isolation and mechanical attachment. The LED emitting face points toward the wall. Keep the heatsink and wiring clear of the designed rays. The board's solder pads must clear the metal body. Use an actual component carrier and fasteners matched to the purchased hardware.
+4. Secure the driver, ESP32-S3 board and central momentary switch. Insulate exposed conductors, prevent the switch actuator from loading the LED board, and add strain relief and abrasion protection at the cable exit. Confirm that the USB-C plug can be inserted and removed with the lamp mounted.
+5. Verify the enclosure can be opened for service, that the wall mount has positive retention, and that the electronics cannot shift into the apertures. Any attachment or routing detail missing from the model must be engineered before mounting or energizing.
+
+## Electrical and thermal commissioning
+
+Use one nominal 3535-footprint, 3 W-class LED on a suitable metal-core board. The footprint and power class alone do not establish rated current, forward voltage, polarity, beam profile, junction temperature or heatsink requirements. Obtain those values from the selected parts.
+
+A current-regulated driver supplies the LED. Connect the dimming input according to its logic-level and polarity specifications. The ESP32-S3 provides a PWM control signal and reads a debounced momentary switch. Select a USB-C sink implementation with the required current advertisement or negotiation, supply protection and regulator margins. Check the entire power budget and USB-C input rating. The studio supplies mechanical envelopes, without PCB layout or firmware.
+
+Power the electronics first from a protected current-limited supply. Check polarity and driver regulation at low output. Record board, heatsink, enclosure and wall temperatures at maximum intended continuous output and highest intended ambient temperature through thermal equilibrium. Estimate junction temperature using measured board temperature and the LED manufacturer's thermal resistance. Verify material softening, touch temperatures, electrical insulation, enclosure retention and fire safety against the intended application. Print plastics, especially thin dark sections near the source, require validation. Optical and mesh checks alone cannot establish electrical, structural or thermal safety.
+
+## Estimate assumptions
+
+Mesh volume uses the signed tetrahedron sum on each closed part. Estimated mass assumes 100% solid deposition and a density of 1.24 g/cm³ for PLA, 1.27 for PETG, 1.04 for ABS, or 1.07 for ASA. The extrusion-only time estimate divides part volume by nozzle diameter × layer height × 45 mm/s. It excludes non-extruding moves, acceleration, supports, brim, purge and heating. CAD orientation in the 3MF/STL pack is the assembled pose. Place and orient parts in your slicer before printing. Edge incidence, winding and shell connectivity checks do not certify minimum local thickness or rule out every possible surface self-intersection.
+
+## Physical build readiness review
+
+The current three printable components are a patterned housing, a removable front cap with a central switch opening and heatsink collar, and a hollow mounting post with a wall flange, screw slots and cable relief. Visualized electronics are dimensional envelopes. Their component silhouettes do not represent the detailed purchasing or wiring specifications of an actual electronics kit.
+
+| Interface | What must be established on a prototype |
+| --- | --- |
+| Wall flange and mounting post | Choose anchors, fastener head profile and driver access. The housing locates on the post. Prototype a positive lock and test pull-off and torque before hanging it. |
+| Front cap | The lip registers the cap. Its clearance fit and layer orientation determine retention. Provide a verified removable retention method for the actual material and servicing arrangement. |
+| Emitter and heatsink | Central collar and envelope reserve space. The LED substrate, thermal interface, heatsink fasteners, source height and continuous heat flow need a real engineered carrier. The optical solver assumes an accurately centered, wall-facing emitting plane. |
+| Driver and controller | The default two 10 × 15 × 1.6 mm PCB envelopes represent custom compact modules. Many assembled development boards exceed them. Add bosses and insulation suited to the purchased module, including connector, components, antenna keep-out and wiring. |
+| Button and cable | The cap provides an actuator opening and the post has a cable exit. Switch travel, latch retention, USB-C connector support and strain relief require hardware-specific implementation. |
+| Optics and heat | A large fraction of the surrounding annulus requires high-angle LED flux. Verify the actual LED intensity distribution and wall reflectance, and compare the projected pattern, blur and illuminance on a test wall. Verify heatsink and enclosure temperatures at full continuous output. |
+
+The digital examples support geometry and optical prototyping. A physically qualified, unattended wall fixture requires closing these mechanical and thermal items and testing a complete assembly. No measured load capacity, junction temperature, electrical approval or illuminance specification accompanies these models.
