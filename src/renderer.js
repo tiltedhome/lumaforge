@@ -136,11 +136,15 @@ export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
     }
     if (state.view === "model")
       return radius * (state.settings.exploded ? 0.95 : 0.8);
-    return (
+    const wallRadius =
       (state.illumination?.extent ||
         state.geometry?.mask?.wallRadius * 1.15 ||
-        160) * 1.045
-    );
+        160) * 1.045;
+    // The oblique assembly view puts the perforated barrel at inspection scale.
+    // The Front preset always fits the whole projected field.
+    return pose.assemblyFraming
+      ? Math.min(wallRadius, radius * 1.4)
+      : wallRadius;
   }
   function paint() {
     frame = 0;
@@ -182,7 +186,9 @@ export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
       output.height = height;
     }
     pose.centerZ =
-      state.view === "model" ? (state.project.depth || 44) * 0.5 : 0;
+      state.view === "model" || pose.assemblyFraming
+        ? (state.project.depth || 44) * 0.5
+        : 0;
     camera = cameraTransform(pose, width, height, sceneRadius());
     const start = performance.now();
     state.interacting = active;

@@ -1,4 +1,8 @@
-import { beamExponent, surfaceIrradiance } from "./surface-light.js";
+import {
+  beamExponent,
+  sourceSamples,
+  surfaceIrradiance,
+} from "./surface-light.js";
 import { coat, lightColor, meshesForScene } from "./render-materials.js";
 
 function clampByte(x) {
@@ -110,8 +114,10 @@ function rasterMesh(item, camera, state, pixels, zBuffer) {
   const lit =
     state.view === "projection" &&
     state.project.led !== false &&
-    !!mesh.sourceVisibility;
-  const source = state.geometry.source,
+    !!mesh.sourceSamples;
+  const samples = lit
+      ? sourceSamples(state.geometry.source, state.geometry.surfaceEmitterSize)
+      : [],
     exponent = beamExponent(state.project.beamAngle);
   const gain = (state.project.brightness ?? 1) * (state.project.exposure ?? 1);
   const emitted = lightColor(state.project.temperature);
@@ -150,7 +156,7 @@ function rasterMesh(item, camera, state, pixels, zBuffer) {
         : state.project.diameter) || 96) / 2;
     const centerX = (positions[a] + positions[b] + positions[c]) / 3,
       centerY = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
-    const keyX = -1.18 * radius - centerX,
+    const keyX = 0.98 * radius - centerX,
       keyY = -1.32 * radius - centerY,
       keyZ = 1.46 * radius;
     const keyLength = Math.hypot(keyX, keyY, keyZ);
@@ -188,25 +194,26 @@ function rasterMesh(item, camera, state, pixels, zBuffer) {
       studio * 0.18;
     let incident = 0;
     if (lit) {
-      const visibility =
-        (mesh.sourceVisibility[indices[t]] +
-          mesh.sourceVisibility[indices[t + 1]] +
-          mesh.sourceVisibility[indices[t + 2]]) /
-        765;
-      if (visibility > 0)
-        incident =
-          gain *
-          visibility *
-          surfaceIrradiance(
-            [
-              centerX,
-              centerY,
-              (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3,
-            ],
-            [nx * inv, ny * inv, nz * inv],
-            source,
-            exponent,
-          );
+      const center = [
+        centerX,
+        centerY,
+        (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3,
+      ];
+      const normal = [nx * inv, ny * inv, nz * inv];
+      for (let k = 0; k < 4; k++) {
+        const values = mesh.sourceSamples;
+        const visibility =
+          (values[indices[t] * 4 + k] +
+            values[indices[t + 1] * 4 + k] +
+            values[indices[t + 2] * 4 + k]) /
+          765;
+        if (visibility > 0)
+          incident +=
+            (gain *
+              visibility *
+              surfaceIrradiance(center, normal, samples[k], exponent)) /
+            4;
+      }
     }
     const albedo = Math.max(...color);
     const intensity =

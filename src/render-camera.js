@@ -4,11 +4,12 @@ export function initialCamera(name = "perspective") {
   const front = name === "front",
     side = name === "side";
   return {
-    yaw: front || side ? 0 : -0.41,
-    pitch: front ? 0 : side ? -Math.PI / 2 : -0.86,
+    yaw: front || side ? 0 : 0.98,
+    pitch: front ? 0 : side ? -Math.PI / 2 : -0.22,
     zoom: front || side ? 1 : 1.1,
     pan: [0, 0, 0],
     perspective: !front && !side,
+    assemblyFraming: !front && !side,
     label: front ? "Front" : side ? "Side" : "Perspective",
   };
 }

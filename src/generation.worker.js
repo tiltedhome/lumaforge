@@ -20,14 +20,14 @@ function designFor(project) {
     finish,
     ...design
   } = project;
-  const key = JSON.stringify([design, pattern]);
+  const key = JSON.stringify([design, pattern, emitterSize]);
   if (cached?.key === key) return cached;
 
   const dims = geometryDimensions(project);
   const field = createPattern(pattern);
   const target = (x, y) => field(x / dims.wallRadius, y / dims.wallRadius);
   const geometry = buildGeometry(project, target);
-  prepareSurfaceLighting(geometry);
+  prepareSurfaceLighting(geometry, emitterSize);
   const report = manufacturingReport(geometry, project);
   const extent = dims.wallRadius * (dims.shape === "square" ? 1.48 : 1.16);
 

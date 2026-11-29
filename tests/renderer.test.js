@@ -71,6 +71,7 @@ import { initialCamera } from "../src/render-camera.js";
 import {
   beamExponent,
   prepareSurfaceLighting,
+  sourceSamples,
   surfaceIrradiance,
 } from "../src/surface-light.js";
 
@@ -117,4 +118,44 @@ test("inner facets receive direct-source visibility only along unblocked rays", 
     surfaceIrradiance([20, 0, 0], [0, 0, -1], scene.source, beamExponent(120)),
     0,
   );
+});
+
+test("a half-die occultation and grazing aperture face retain directional sample weights", () => {
+  const source = [0, 0, 10];
+  const receiver = {
+    positions: [0, 0, 0, 0.5, 0, 0, 0, 0.5, 0],
+    indices: [0, 1, 2],
+  };
+  const shield = {
+    positions: [0, -2, 5, 3, -2, 5, 3, 2, 5, 0, 2, 5],
+    indices: [0, 1, 2, 0, 2, 3],
+  };
+  const model = { source, components: [receiver], hardware: [shield] };
+  prepareSurfaceLighting(model, 1.6);
+  assert.deepEqual([...receiver.sourceSamples.slice(0, 4)], [255, 0, 255, 0]);
+  const point = [0, 0, 0],
+    towardLeft = [-1, 0, 0],
+    exponent = beamExponent(120);
+  const samples = sourceSamples(source, 1.6);
+  const mean = (normal) =>
+    samples.reduce(
+      (v, s, k) =>
+        v +
+        ((receiver.sourceSamples[k] / 255) *
+          surfaceIrradiance(point, normal, s, exponent)) /
+          4,
+      0,
+    );
+  assert.equal(surfaceIrradiance(point, towardLeft, source, exponent), 0);
+  assert.ok(mean(towardLeft) > 0.019 && mean(towardLeft) < 0.021);
+  assert.equal(mean([1, 0, 0]), 0);
+});
+test("opening perspective retains wall vertical and exposes the sidewall in depth", () => {
+  const camera = cameraTransform(initialCamera(), 390, 400, 135);
+  const back = toScreen(camera, [0, 0, 0]),
+    front = toScreen(camera, [0, 0, 44]),
+    up = toScreen(camera, [0, 44, 0]);
+  assert.ok(back[0] - front[0] > 50);
+  assert.ok(Math.abs(back[1] - front[1]) < 15);
+  assert.ok(up[1] < back[1] - 55 && Math.abs(up[0] - back[0]) < 1e-8);
 });

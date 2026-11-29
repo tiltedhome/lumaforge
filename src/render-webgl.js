@@ -4,8 +4,8 @@ import { coat, lightColor, meshesForScene } from "./render-materials.js";
 const vertex = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
-layout(location=2) in float visibility;
-out float incidentVisibility;
+layout(location=2) in vec4 visibility;
+out vec4 incidentVisibility;
 uniform mat4 camera;
 uniform float offsetZ;
 out vec3 p,n,edge;
@@ -20,10 +20,10 @@ void main(){
 const fragment = `#version 300 es
 precision highp float;
 in vec3 p,n,edge;
-in float incidentVisibility;
+in vec4 incidentVisibility;
 uniform sampler2D beam;
 uniform vec3 wall,light,surface,eye,source,emitted;
-uniform float sourceGain,exponent;
+uniform float sourceGain,exponent,dieOffset;
 uniform float extent,gain,ambient,exposure,radius,shape,buttonRadius;
 uniform float isWall,model,wire,section,alpha,button,cap,fast;
 out vec4 result;
@@ -68,7 +68,7 @@ void main(){
     float footprint=max(length(dFdx(p.xy)),length(dFdy(p.xy)));
     N=normalize(mix(N,vec3(0.,0.,1.),smoothstep(.18,.8,footprint)*.94));
   }
-  vec3 key=normalize(vec3(-1.18*radius-p.x,-1.32*radius-p.y,1.46*radius));
+  vec3 key=normalize(vec3(.98*radius-p.x,-1.32*radius-p.y,1.46*radius));
   float lambert=max(dot(N,key),0.);
   float spec=pow(max(dot(normalize(eye+key),N),0.),12.);
   float studio=clamp(.55+.38*(-p.x+p.y)/radius,0.,1.);
@@ -82,11 +82,15 @@ void main(){
   vec3 rgb=surface*(.24+.78*lambert+.15*sqrt(ambient)+studio*.18)+vec3(spec*.11+fine*.35+side+rough*.35);
   rgb+=vec3(.048,.043,.034)*ringLight*abs(N.z);
   rgb+=fresnel*.034;
-  if (sourceGain>0. && incidentVisibility>0.){
-    vec3 toLED=source-p;
-    float d2=max(dot(toLED,toLED),.0001);
-    vec3 L=toLED*inversesqrt(d2);
-    float irradiance=sourceGain*incidentVisibility*pow(max(L.z,0.),exponent)*max(dot(N,L),0.)*source.z*source.z/d2;
+  if (sourceGain>0. && dot(incidentVisibility,vec4(1.))>0.){
+    float irradiance=0.;
+    for(int k=0;k<4;k++){
+      vec2 corner=vec2(k%2==0 ? -1.:1., k<2 ? -1.:1.);
+      vec3 toLED=source+vec3(corner*dieOffset,0.)-p;
+      float d2=max(dot(toLED,toLED),.0001);
+      vec3 L=toLED*inversesqrt(d2);
+      irradiance+=.25*sourceGain*incidentVisibility[k]*pow(max(L.z,0.),exponent)*max(dot(N,L),0.)*source.z*source.z/d2;
+    }
     // Reflectance and a shared tone curve turn incident power into display RGB.
     float albedo=max(surface.r,max(surface.g,surface.b));
     vec3 reflected=emitted*sqrt(surface/max(.0001,albedo));
@@ -191,6 +195,7 @@ export function webglBackend(gl) {
       "source",
       "sourceGain",
       "exponent",
+      "dieOffset",
       "emitted",
     ].map((key) => [key, gl.getUniformLocation(program, key)]),
   );
@@ -217,13 +222,14 @@ export function webglBackend(gl) {
       gl.enableVertexAttribArray(1);
       gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
     }
+    gl.vertexAttrib4f(2, 0, 0, 0, 0);
     let lightBuffer = null;
     if (visibility) {
       lightBuffer = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, lightBuffer);
       gl.bufferData(gl.ARRAY_BUFFER, visibility, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(2);
-      gl.vertexAttribPointer(2, 1, gl.UNSIGNED_BYTE, true, 0, 0);
+      gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 0, 0);
     }
     buffers.set(key, {
       lightBuffer,
@@ -321,6 +327,7 @@ export function webglBackend(gl) {
         project.led !== false && !model
           ? (project.brightness ?? 1) * (project.exposure ?? 1)
           : 0,
+      dieOffset: (geometry?.surfaceEmitterSize ?? 0) / 4,
       exponent: beamExponent(project.beamAngle),
       fast: Number(!!state.interacting),
       offsetZ: 0,
@@ -361,7 +368,7 @@ export function webglBackend(gl) {
             key,
             item.mesh.positions,
             item.mesh.indices,
-            item.mesh.sourceVisibility,
+            item.mesh.sourceSamples,
           );
       }
       if (item.transparent || (model && settings.section))
