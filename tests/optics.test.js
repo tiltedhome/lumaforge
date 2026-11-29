@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderProjection } from '../src/optics.js';
+import { renderProjection, analyzeProjection } from '../src/optics.js';
 
 function plate(x0, y0, x1, y1, z) {
   return {
@@ -100,4 +100,15 @@ test('rasterized perspective shadows agree with independent facet intersection',
     disagreement += hit === (img.visibility[i]===0) ? 0 : 1;
   }
   assert.ok(disagreement <= 2, 'disagreed on '+disagreement+' rays');
+});
+
+test('diagnostics account for hidden targets without scoring them as achieved', () => {
+  const image = {width:4,height:1,extent:2,visibility:[0,1,1,0]};
+  const stats = analyzeProjection(image,(x)=>x<0 || x>1,{footprint:(x)=>x<-1});
+  assert.deepEqual([...stats.map],[4,1,3,2]);
+  assert.equal(stats.achieved,1);
+  assert.equal(stats.occluded,1);
+  assert.equal(stats.lost,1);
+  assert.equal(stats.stray,1);
+  assert.equal(stats.visibleIoU,1/3);
 });

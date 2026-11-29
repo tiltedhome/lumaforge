@@ -121,3 +121,36 @@ export function renderProjection(model, options = {}) {
   for (const intensity of data) peak = Math.max(peak,intensity);
   return {width,height:width,extent,data,irradiance:data,visibility,samples,peak};
 }
+
+// Classify wall-space transmission. Lost pixels may have several causes;
+// identifying a particular obstacle requires a separate ablation render.
+// map values: 0 unrequested/unlit, 1 achieved, 2 lost, 3 stray,
+// 4 desired behind the lamp, 5 other wall hidden behind the lamp.
+export function analyzeProjection(image, targetInWallMm, options = {}) {
+  const map = new Uint8Array(image.visibility.length);
+  const footprint = options.footprint ?? (() => false);
+  const threshold = finite(options.threshold,0.5,0.001,1);
+  let desired = 0, achieved = 0, lost = 0, stray = 0, occluded = 0;
+  for (let row = 0; row < image.height; row++) {
+    const y = image.extent * (1 - 2*(row+0.5)/image.height);
+    for (let col = 0; col < image.width; col++) {
+      const x = image.extent * (2*(col+0.5)/image.width - 1);
+      const i = row*image.width + col;
+      const requested = targetInWallMm(x,y);
+      if (requested) desired++;
+      if (footprint(x,y)) {
+        map[i] = requested ? 4 : 5;
+        if (requested) occluded++;
+      } else if (image.visibility[i] >= threshold) {
+        map[i] = requested ? 1 : 3;
+        if (requested) achieved++;
+        else stray++;
+      } else if (requested) {
+        map[i] = 2;
+        lost++;
+      }
+    }
+  }
+  const union = achieved + lost + stray;
+  return {map,desired,achieved,lost,stray,occluded,visibleIoU:union ? achieved / union : null};
+}
