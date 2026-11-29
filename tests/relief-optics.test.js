@@ -133,3 +133,44 @@ test("carrier casts real shadows and thickness changes measured light through it
     }
   assert.ok(rays > 1000 && dark > 10);
 });
+test("a three-tone image retains ordered projected intensities in the upper carrier window", () => {
+  const options = {
+    placement: "panel",
+    minThickness: 0.4,
+    maxThickness: 2.4,
+    artwork: {
+      width: 6,
+      height: 4,
+      pixels: Uint8Array.from(
+        Array.from({ length: 24 }, (_, i) => [0, 0, 128, 128, 255, 255][i % 6]),
+      ),
+    },
+  };
+  const sleeve = buildRelief({}, options),
+    b = sleeve.stats.panelBounds;
+  const assembly = buildGeometry({});
+  assembly.components = [
+    buildReliefCarrier({}),
+    ...assembly.components.slice(1),
+  ];
+  const setup = {
+    extent: 160,
+    resolution: 321,
+    transmissionPerMm: 0.55,
+    samples: 4,
+    emitterSize: 1.6,
+  };
+  const wall = renderReliefProjection(sleeve.mesh, assembly, setup);
+  const clear = renderProjection(assembly, setup);
+  const tones = [0.12, 0.5, 0.88].map((u) => {
+    const wx = b.left + u * b.width;
+    const column = Math.floor(((1 + wx / setup.extent) * wall.width) / 2);
+    const row = Math.floor(((1 - b.centerY / setup.extent) * wall.height) / 2);
+    const k = row * wall.width + column;
+    return wall.data[k] / clear.data[k];
+  });
+  assert.ok(
+    tones[1] - tones[0] > 0.1 && tones[2] - tones[1] > 0.1,
+    "finite-source directional fractions: " + tones,
+  );
+});
