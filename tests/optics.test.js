@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { auditSidewall } from "../scripts/sidewall-audit.js";
-import { buildGeometry, geometryDimensions } from "../src/geometry.js";
+import {
+  buildGeometry,
+  geometryDimensions,
+  validateMesh,
+} from "../src/geometry.js";
+import { createPattern } from "../src/patterns.js";
+import { encodeSTL } from "../src/exports.js";
 import { renderProjection, analyzeProjection } from "../src/optics.js";
 
 function plate(x0, y0, x1, y1, z) {
@@ -314,3 +320,155 @@ test("finite-source blur across a thick sidewall edge agrees with independent em
   assert.ok(sum / count < 0.065);
   assert.ok(max < 0.126);
 });
+
+// Re-index coordinates from binary STL facet records before the forward pass.
+// The solver never sees the procedural lunar field or the original housing.
+function readOpticalSTL(bytes) {
+  const records = new DataView(
+    bytes.buffer,
+    bytes.byteOffset,
+    bytes.byteLength,
+  );
+  const facets = records.getUint32(80, true),
+    lookup = new Map(),
+    coords = [],
+    indices = [];
+  assert.equal(bytes.byteLength, 84 + 50 * facets);
+  for (let f = 0; f < facets; f++)
+    for (let j = 0; j < 3; j++) {
+      const start = 84 + f * 50 + 12 + j * 12;
+      const vertex = [0, 4, 8].map((k) => records.getFloat32(start + k, true));
+      const key = vertex.join(",");
+      if (!lookup.has(key)) {
+        lookup.set(key, coords.length / 3);
+        coords.push(...vertex);
+      }
+      indices.push(lookup.get(key));
+    }
+  return {
+    name: "Re-imported lunar housing",
+    positions: Float32Array.from(coords),
+    indices: Uint32Array.from(indices),
+  };
+}
+
+for (const shape of ["round", "square"]) {
+  test(
+    "exported " +
+      shape +
+      " sleeve projects the eight lunar phases with correct handedness",
+    (t) => {
+      const dims = geometryDimensions({ shape }),
+        field = createPattern({ id: "moon-phases" });
+      const model = buildGeometry({ shape }, (x, y) =>
+        field(x / dims.wallRadius, y / dims.wallRadius),
+      );
+      const housing = readOpticalSTL(encodeSTL(model.housing));
+      const check = validateMesh(housing);
+      assert.ok(
+        check.watertight &&
+          check.manifold &&
+          check.connected &&
+          check.volume > 0,
+      );
+      const independent = {
+        ...model,
+        components: model.components.map((p) =>
+          p === model.housing ? housing : p,
+        ),
+      };
+      const pathCheck = auditSidewall(
+        { ...independent, housing },
+        buildGeometry({ shape }, () => false),
+        dims,
+        { resolution: 193, extent: 162 },
+      );
+      assert.equal(pathCheck.allWithSleeveCovered, 0);
+      assert.equal(pathCheck.changedWhenRearCovered, 0);
+      assert.equal(pathCheck.unobstructedReferenceRays, 48);
+      assert.equal(pathCheck.blankSidewallHits, 48);
+      const orbit = 0.76 * dims.wallRadius,
+        disk = 0.16 * dims.wallRadius;
+      const centers = Array.from({ length: 8 }, (_, i) => {
+        const a = (i * Math.PI) / 4;
+        return {
+          x: orbit * Math.sin(a),
+          y: orbit * Math.cos(a),
+          cos: Math.cos(a),
+        };
+      });
+      for (const samples of [1, 16]) {
+        const options = {
+          extent: 162,
+          resolution: 288,
+          samples,
+          emitterSize: 1.6,
+        };
+        const image = renderProjection(independent, options);
+        if (samples === 1)
+          assert.deepEqual(
+            image.visibility,
+            renderProjection(model, options).visibility,
+          );
+        let overlap = 0,
+          union = 0;
+        const total = Array(8).fill(0),
+          open = Array(8).fill(0),
+          left = Array(8).fill(0),
+          right = Array(8).fill(0);
+        for (let i = 0; i < image.visibility.length; i++) {
+          const [x, y] = world(image, i),
+            k = (8 + Math.round((Math.atan2(x, y) * 4) / Math.PI)) % 8;
+          const center = centers[k],
+            u = (x - center.x) / disk,
+            v = (y - center.y) / disk;
+          const inDisk = u * u + v * v < 1;
+          // Independently evaluate horizontal scanlines: the terminator is an
+          // ellipse with half-width |cos(phase)| at the equator. No use of the
+          // generator, hardware clipping, or sacrificed target pixels here.
+          const edge = Math.sqrt(Math.max(0, 1 - v * v)) * center.cos;
+          const expected =
+            inDisk && k !== 0 && (k === 4 || (k < 4 ? u > edge : u < -edge));
+          const visible = image.visibility[i] >= 0.5;
+          if (visible || expected) union++;
+          if (visible && expected) overlap++;
+          if (inDisk) {
+            total[k]++;
+            if (visible) {
+              open[k]++;
+              if (u < 0) left[k]++;
+              else right[k]++;
+            }
+          }
+        }
+        const fractions = open.map((n, k) => n / total[k]);
+        t.diagnostic(
+          shape +
+            " " +
+            samples +
+            " source sample(s): lunar silhouette IoU " +
+            (overlap / union).toFixed(5) +
+            "; illuminated disk fractions " +
+            fractions.map((f) => f.toFixed(3)).join(", "),
+        );
+        assert.ok(
+          overlap / union >= 0.95,
+          "whole wall must reproduce the analytic lunar atlas",
+        );
+        assert.equal(open[0], 0, "new moon must remain dark");
+        for (let k = 0; k < 8; k++) {
+          const lunarFraction = (1 - centers[k].cos) / 2;
+          assert.ok(
+            Math.abs(fractions[k] - lunarFraction) < 0.035,
+            "incorrect illuminated fraction for phase " + k,
+          );
+        }
+        assert.ok(
+          right[2] > 9 * left[2] && left[6] > 9 * right[6],
+          "waxing and waning halves face opposite directions",
+        );
+        assert.ok(open[1] > 0 && open[7] > 0, "both crescents transmit");
+      }
+    },
+  );
+}
