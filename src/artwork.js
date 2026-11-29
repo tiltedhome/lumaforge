@@ -174,7 +174,9 @@ export function sanitizeSVG(source) {
   cleaned.setAttribute("height", String(size[1]));
   return { source: new XMLSerializer().serializeToString(cleaned), size };
 }
-export async function readArtwork(file) {
+export async function readArtwork(file, maxDimension = 256) {
+  if (!Number.isInteger(maxDimension) || maxDimension < 1 || maxDimension > 512)
+    throw new RangeError("Artwork sampling must be between 1 and 512 pixels.");
   if (!file || file.size > maxInputBytes)
     throw Error("Choose an artwork file under 2 MiB.");
   let blob, size;
@@ -193,7 +195,7 @@ export async function readArtwork(file) {
     const image = new Image();
     image.src = url;
     await image.decode();
-    const ratio = Math.min(1, 256 / Math.max(...size));
+    const ratio = Math.min(1, maxDimension / Math.max(...size));
     const width = Math.max(1, Math.round(size[0] * ratio)),
       height = Math.max(1, Math.round(size[1] * ratio));
     const canvas = document.createElement("canvas");
