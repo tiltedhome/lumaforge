@@ -10,6 +10,12 @@ The specified beam angle is the full width at half maximum. Emission follows cos
 
 Precision uses equal-area samples of a uniformly emitting square die. A preview uses the die center. Geometry remains identical between modes. Pixel-center sampling and finite quadrature introduce spatial aliasing and banding near small apertures. The finite-source regression compares visibility to an independently integrated rectangular source across a straight edge.
 
+## Default lamp operating envelope
+
+At z = 32 mm, a ray reaching 64 mm wall radius leaves the die 63.4 degrees off axis. At 140.8 mm the angle is 77.2 degrees. For the 120-degree beam setting, unobstructed irradiance at those points is respectively 4.00% and 0.241% of on-axis irradiance. The 16.6× variation across the annulus makes the edges of large images much dimmer. Calibration should measure the actual LED package at these high emission angles, where its lens, substrate lip and encapsulant geometry matter most.
+
+The nominal 1.6 mm effective emitter projects a 4.8 mm full-width edge transition through the upper mask plane (1.6 × 24 / 8), and 3.52 mm through the lower plane (1.6 × 22 / 10). Thin strokes approach this resolution limit even when their printed boundaries are dimensionally accurate. Scene exposure controls brighten the simulated wall. They do not increase physical output.
+
 ## Fixture results
 
 Measured on a 257 × 257 wall field spanning ±180 mm with one emitter sample. A physically feasible half-annulus extends from 64 to 140.8 mm in the round housing. The rounded-square variant uses concentric rounded-square boundaries at the same half-widths. Both include all printed parts and all electronic occluders. The analysis excludes the opaque central housing footprint, which contains zero desired pixels in each fixture. All other raster samples count, including aperture edges. Round silhouette IoU is 0.99195. Square silhouette IoU is 0.99867.
