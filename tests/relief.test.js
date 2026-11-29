@@ -8,6 +8,7 @@ import { join } from "node:path";
 import {
   buildRelief,
   buildReliefCarrier,
+  buildReliefAssembly,
   fineReliefSampling,
 } from "../src/relief.js";
 import { geometryDimensions, validateMesh } from "../src/geometry.js";
@@ -175,4 +176,112 @@ test("0.4 mm fine sampling follows the fitted perimeter and reports hard caps", 
   assert.equal(wide.mesh.indices.length, 12 * 768 * (sq.axialSamples + 2));
   assert.ok(validateMesh(wide.mesh).manifold);
   assert.throws(() => buildRelief({}, { radialSamples: 776 }));
+});
+
+test("upper photo panel preserves the four source corners in printable thickness and clears the full carrier", () => {
+  for (const shape of ["round", "square"]) {
+    const project = { shape, emitterSize: 1.6 };
+    const lamp = buildReliefAssembly(project);
+    const resolution = 384,
+      extent = 170;
+    const visibility = renderProjection(lamp, {
+      resolution,
+      extent,
+      samples: 9,
+      emitterSize: 1.6,
+    }).visibility;
+    const visible = (x, y) =>
+      visibility[
+        Math.floor(((extent - y) * resolution) / (2 * extent)) * resolution +
+          Math.floor(((extent + x) * resolution) / (2 * extent))
+      ];
+    for (const [w, h] of [
+      [16, 24],
+      [24, 16],
+      [20, 20],
+    ]) {
+      const shades = [32, 96, 160, 224];
+      const bytes = Uint8Array.from(
+        { length: w * h },
+        (_, i) => shades[(i % w < w / 2 ? 0 : 1) + (i / w < h / 2 ? 0 : 2)],
+      );
+      const opts = {
+        ...fineReliefSampling(project),
+        placement: "panel",
+        artwork: {
+          width: w,
+          height: h,
+          pixels: btoa(String.fromCharCode(...bytes)),
+        },
+      };
+      const result = buildRelief(project, opts),
+        bounds = result.stats.panelBounds;
+      near(bounds.width / bounds.height, w / h);
+      near(bounds.centerX, 0);
+      assert.ok(bounds.bottom > geometryDimensions(project).innerWallRadius);
+      for (let row = 0; row <= 16; row++)
+        for (let col = 0; col <= 16; col++) {
+          const x = bounds.left + (col / 16) * bounds.width,
+            y = bounds.top - (row / 16) * bounds.height;
+          assert.equal(
+            visible(x, y),
+            1,
+            "Point inside full " +
+              shape +
+              " panel is shadowed (" +
+              x +
+              "," +
+              y +
+              ")",
+          );
+        }
+      const grid = result.thicknessGrid,
+        seen = new Uint32Array(4);
+      for (let j = 1; j <= grid.height; j++)
+        for (let i = 0; i < grid.width; i++) {
+          const vi = 6 * (j * grid.width + i),
+            [x, y, z] = result.mesh.positions.subarray(vi, vi + 3);
+          const m = 32 / (32 - z),
+            u = (x * m - bounds.left) / bounds.width,
+            v = (bounds.top - y * m) / bounds.height;
+          const k = (grid.height - j) * grid.width + i,
+            t = grid.values[k];
+          if (u < -0.001 || v < -0.001 || u > 1.001 || v > 1.001) {
+            near(t, opts.maxThickness ?? 2);
+            continue;
+          }
+          const cornerU =
+            u > 0.01 && u < 0.18 ? 0 : u > 0.82 && u < 0.99 ? 1 : -1;
+          const cornerV =
+            v > 0.01 && v < 0.18 ? 0 : v > 0.82 && v < 0.99 ? 1 : -1;
+          if (cornerU < 0 || cornerV < 0) continue;
+          const quadrant = cornerU + 2 * cornerV;
+          near(t, 0.8 + 1.2 * (1 - shades[quadrant] / 255));
+          seen[quadrant]++;
+        }
+      assert.ok(
+        seen.every((n) => n > 0),
+        "Each corner must appear in the manufactured mesh.",
+      );
+      const persisted = buildRelief(project, JSON.parse(JSON.stringify(opts)));
+      assert.deepEqual(persisted.mesh.positions, result.mesh.positions);
+    }
+  }
+});
+test("photo panel keeps the surround dark when the image is inverted and preserves legacy wall placement", () => {
+  const artwork = {
+    width: 2,
+    height: 2,
+    pixels: btoa(String.fromCharCode(0, 255, 255, 0)),
+  };
+  const base = buildRelief({}, { ...quick, artwork }),
+    wall = buildRelief({}, { ...quick, artwork, placement: "wall" });
+  assert.deepEqual(base.mesh.positions, wall.mesh.positions);
+  const panel = buildRelief(
+    {},
+    { ...quick, artwork, placement: "panel", invert: true },
+  );
+  for (let j = 0; j < panel.thicknessGrid.height; j++)
+    near(panel.thicknessGrid.values[j * panel.thicknessGrid.width], 2);
+  assert.throws(() => buildRelief({}, { ...quick, placement: "invalid" }));
 });

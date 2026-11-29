@@ -6,6 +6,7 @@ export const RELIEF_DEFAULTS = Object.freeze({
   maxThickness: 2,
   clearance: 0.35,
   invert: false,
+  placement: "wall",
   radialSamples: 192,
   axialSamples: 48,
 });
@@ -15,12 +16,13 @@ function range(value, min, max, name) {
   return value;
 }
 
-function grayField(artwork) {
+function artworkSampler(artwork) {
   if (!artwork)
-    return (x, y) => {
+    return (u, v) => {
+      const x = 2 * u - 1,
+        y = 1 - 2 * v;
       const theta = Math.atan2(y, x),
         r = Math.hypot(x, y);
-      // Continuous scalar values through the optical annulus. No thresholding.
       return (
         0.5 +
         0.36 * Math.cos(7 * theta + 6 * r) +
@@ -45,12 +47,7 @@ function grayField(artwork) {
   }
   if (!(data instanceof Uint8Array) || data.length !== w * h)
     throw Error("Invalid relief grayscale pixels.");
-  const halfX = Math.min(1, w / h),
-    halfY = Math.min(1, h / w);
-  return (x, y) => {
-    const u = (x / halfX + 1) / 2,
-      v = (1 - y / halfY) / 2;
-    if (u < 0 || v < 0 || u > 1 || v > 1) return 1;
+  return (u, v) => {
     const sx = u * (w - 1),
       sy = v * (h - 1),
       x0 = Math.floor(sx),
@@ -73,10 +70,109 @@ function sideDimensions(project) {
   return d;
 }
 
+function carrierHalfWeb(d) {
+  return Math.max(1.5, d.minFeature / 1.5, d.bridgeWidth / 1.5);
+}
+
+function photoPanel(d, aspect) {
+  // The upper six-window bay lies between the 60° and 120° rib centerlines.
+  // Insets allow for rib width, angular cell discretization and finite-source blur.
+  const sourceSize = Number.isFinite(d.emitterSize) ? d.emitterSize : 1.6;
+  const guard = Math.max(2, 3 * d.minFeature) + 2 * sourceSize;
+  const bore = d.radius - d.thickness;
+  const angularMargin = Math.asin(
+    Math.min(
+      1,
+      (carrierHalfWeb(d) + 1.5 * d.minFeature + sourceSize / 2) / bore,
+    ),
+  );
+  const halfAngle = Math.PI / 6 - angularMargin;
+  const magnify = (z) => d.emitterZ / (d.emitterZ - z);
+  const hood =
+    (d.inner + d.clearance + 0.6 + d.thickness) *
+    magnify(d.zStop + d.thickness);
+  const pcb = (d.pcbLength / 2) * magnify(8 + 2 * d.pcbThickness);
+  const inner = Math.max(d.innerWallRadius, hood, pcb) + guard;
+  const outer = d.wallRadius - guard;
+  if (inner >= outer || halfAngle <= 0)
+    throw Error("No clear area remains for the upper photo panel.");
+  const corner =
+    d.shape === "round"
+      ? outer
+      : Math.max(
+          0,
+          (d.wallRadius * Math.min(d.radius, Math.max(0, d.cornerRadius))) /
+            d.radius -
+            guard,
+        );
+  // Test the upper-right corner against the eroded, homothetic outer boundary.
+  // The bottom center clears the inner shadow. The bottom corners limit the rib angle.
+  const slope = Math.tan(halfAngle),
+    core = outer - corner;
+  const bottomFor = (width) => Math.max(inner, width / (2 * slope));
+  function fits(width) {
+    const dx = width / 2 - core,
+      dy = bottomFor(width) + width / aspect - core;
+    return (
+      Math.hypot(Math.max(0, dx), Math.max(0, dy)) +
+        Math.min(0, Math.max(dx, dy)) <=
+      corner
+    );
+  }
+  let low = 0,
+    high = 2 * outer;
+  for (let i = 0; i < 52; i++) {
+    const mid = (low + high) / 2;
+    if (fits(mid)) low = mid;
+    else high = mid;
+  }
+  const width = low,
+    height = width / aspect,
+    bottom = bottomFor(width),
+    top = bottom + height;
+  return {
+    left: -width / 2,
+    right: width / 2,
+    bottom,
+    top,
+    width,
+    height,
+    centerX: 0,
+    centerY: (top + bottom) / 2,
+  };
+}
+
+function mappedArtwork(d, o) {
+  if (!["wall", "panel"].includes(o.placement))
+    throw Error("Choose wall or panel photo placement.");
+  const sample = artworkSampler(o.artwork);
+  const aspect = o.artwork ? o.artwork.width / o.artwork.height : 1;
+  const panelBounds = o.placement === "panel" ? photoPanel(d, aspect) : null;
+  const halfX = d.wallRadius * Math.min(1, aspect),
+    halfY = d.wallRadius * Math.min(1, 1 / aspect);
+  function gray(x, y) {
+    let u, v;
+    if (panelBounds) {
+      const b = panelBounds;
+      if (x < b.left || x > b.right || y < b.bottom || y > b.top) return 0;
+      u = (x - b.left) / b.width;
+      v = (b.top - y) / b.height;
+    } else {
+      u = (x / halfX + 1) / 2;
+      v = (1 - y / halfY) / 2;
+      if (o.artwork && (u < 0 || v < 0 || u > 1 || v > 1))
+        return o.invert ? 0 : 1;
+    }
+    const g = sample(u, v);
+    return o.invert ? 1 - g : g;
+  }
+  return { gray, panelBounds };
+}
+
 /** Geometrically compatible six-window carrier. Its ribs and hardware cast real shadows. */
 export function buildReliefAssembly(project = {}) {
   const d = sideDimensions(project),
-    halfWeb = Math.max(1.5, d.minFeature / 1.5, d.bridgeWidth / 1.5);
+    halfWeb = carrierHalfWeb(d);
   return buildGeometry(project, (x, y) => {
     const angle = Math.atan2(y, x);
     const rib = (TAU / 6) * Math.round(angle / (TAU / 6));
@@ -201,7 +297,7 @@ export function buildRelief(project = {}, options = {}) {
     throw Error(
       "Use a multiple of eight angular samples and an integer axial count.",
     );
-  const sample = grayField(options.artwork);
+  const { gray, panelBounds } = mappedArtwork(d, o);
   const profile = sleeveProfile(d, clearance);
   const { half, corner, isSquare, radius } = profile;
   const capOverlap = d.thickness + d.clearance - clearance;
@@ -256,11 +352,8 @@ export function buildRelief(project = {}, options = {}) {
       let t = min;
       if (inWindow) {
         const magnification = d.emitterZ / (d.emitterZ - z);
-        const gray = sample(
-          (x * magnification) / d.wallRadius,
-          (y * magnification) / d.wallRadius,
-        );
-        t = min + (max - min) * (o.invert ? gray : 1 - gray);
+        const brightness = gray(x * magnification, y * magnification);
+        t = min + (max - min) * (1 - brightness);
         const k = (rows - j) * n + i;
         values[k] = t;
         // cos of the incident ray with the analytic outer profile's unit normal.
@@ -334,6 +427,8 @@ export function buildRelief(project = {}, options = {}) {
     warnings,
     thicknessGrid: { width: n, height: rows, values, cosines },
     stats: {
+      placement: o.placement,
+      panelBounds,
       outerWidth: half * 2,
       height: zMax - zMin,
       zMin,
