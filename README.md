@@ -62,6 +62,6 @@ The production output is `dist/`. The Pages workflow verifies the build, retains
 
 ## Verification records
 
-In simulated cover tests on both housing shapes, covering the patterned sidewall extinguished every sampled illuminated wall pixel. Covering the back changed zero wall samples. The tests included the mounting bore and a finite-area emitter. The round and rounded-square point-source half-annulus fixtures achieved 0.99572 and 0.99659 silhouette IoU. The default eight-petal design achieved 0.819 and 0.766 in precision mode. Inspect a project’s own diagnostic map before printing. A real print’s seams, material transmissivity and surface reflections require prototype measurements.
+In simulated cover tests on both housing shapes, covering the patterned sidewall extinguished every sampled illuminated wall pixel. Covering the back changed zero wall samples. The tests included the mounting bore and a finite-area emitter. The round and rounded-square point-source half-annulus fixtures achieved 0.99572 and 0.99659 silhouette IoU. The default eight-petal design achieved 0.801 and 0.758 in precision mode. Inspect a project’s own diagnostic map before printing. A real print’s seams, material transmissivity and surface reflections require prototype measurements.
 
 The offline edition has also been exercised from a single local file with HTTP requests blocked. [Offline verification](docs/OFFLINE.md) · [Browser and performance measurements](docs/QA.md) · [Release checklist](IMPLEMENTATION_PLAN.md)
