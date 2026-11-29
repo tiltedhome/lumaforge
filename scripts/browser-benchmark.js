@@ -49,8 +49,16 @@ try {
         previous = now;
       }
       const sorted = samples.slice().sort((a, b) => a - b);
+      const gl =
+        canvas.dataset.renderer === "webgl2"
+          ? canvas.getContext("webgl2")
+          : null;
+      const gpu = gl?.getExtension("WEBGL_debug_renderer_info");
       return {
         backend: canvas.dataset.renderer,
+        graphicsAdapter: gpu
+          ? gl.getParameter(gpu.UNMASKED_RENDERER_WEBGL)
+          : null,
         stall95Ms: sorted[Math.floor(sorted.length * 0.95)],
         animationFPS:
           (1000 * samples.length) / samples.reduce((a, b) => a + b, 0),

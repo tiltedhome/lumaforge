@@ -26,6 +26,7 @@ jobs:
           npm run check | tee reports/verification.log
       - run: npm audit --audit-level=high
       - run: npm run benchmark
+      - run: node scripts/optical-report.js
       - run: npm run build
       - run: npx --no-install playwright install --with-deps chromium firefox webkit
       - run: node scripts/verify-standalone.js

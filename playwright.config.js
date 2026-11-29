@@ -19,7 +19,11 @@ export default defineConfig({
   expect: { timeout: 20000 },
   retries: 0,
   workers: 2,
-  reporter: [["list"], ["html", { open: "never" }]],
+  reporter: [
+    ["list"],
+    ["html", { open: "never" }],
+    ["json", { outputFile: "reports/playwright.json" }],
+  ],
   use: {
     baseURL: remote || localBase,
     trace: "retain-on-failure",
