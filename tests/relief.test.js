@@ -5,7 +5,11 @@ import { promisify } from "node:util";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildRelief, buildReliefCarrier } from "../src/relief.js";
+import {
+  buildRelief,
+  buildReliefCarrier,
+  fineReliefSampling,
+} from "../src/relief.js";
 import { geometryDimensions, validateMesh } from "../src/geometry.js";
 import { encodeSTL } from "../src/exports.js";
 import { renderProjection } from "../src/optics.js";
@@ -156,4 +160,19 @@ test("unsupported housings, thicknesses, assets and sample counts fail before me
     assert.throws(() => buildRelief({}, options));
   assert.throws(() => buildRelief({ lightExit: "rear" }));
   assert.throws(() => buildReliefCarrier({ lightExit: "rear" }));
+});
+test("0.4 mm fine sampling follows the fitted perimeter and reports hard caps", () => {
+  const fine = fineReliefSampling({}, { spacing: 0.4 });
+  assert.equal(fine.radialSamples, 720);
+  assert.equal(fine.radialCapped, false);
+  assert.ok(fine.meanArcSpacing <= 0.4 && fine.axialSpacing <= 0.4);
+  const sq = fineReliefSampling({ shape: "square" }, { spacing: 0.4 });
+  assert.equal(sq.radialCapped, true);
+  assert.equal(sq.radialSamples, 768);
+  const wide = buildRelief({ shape: "square" }, sq);
+  near(wide.stats.maximumArcSpacing, sq.maximumArcSpacing);
+  assert.ok(sq.maximumArcSpacing > sq.meanArcSpacing);
+  assert.equal(wide.mesh.indices.length, 12 * 768 * (sq.axialSamples + 2));
+  assert.ok(validateMesh(wide.mesh).manifold);
+  assert.throws(() => buildRelief({}, { radialSamples: 776 }));
 });

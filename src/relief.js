@@ -89,49 +89,28 @@ export function buildReliefCarrier(project = {}) {
   return buildReliefAssembly(project).housing;
 }
 
-/** Laminar closed sleeve in world millimetres, with thickness varying inward from its fitting surface. */
-export function buildRelief(project = {}, options = {}) {
-  const d = sideDimensions(project),
-    o = { ...RELIEF_DEFAULTS, ...options };
-  const min = range(o.minThickness, 0.4, 3.2, "Minimum thickness");
-  const max = range(o.maxThickness, min, 3.2, "Maximum thickness");
-  const clearance = range(o.clearance, 0.15, 1.2, "Sleeve clearance");
-  const n = range(o.radialSamples, 32, 512, "Angular samples"),
-    rows = range(o.axialSamples, 8, 128, "Axial samples");
-  if (!Number.isInteger(n) || n % 8 || !Number.isInteger(rows))
-    throw Error(
-      "Use a multiple of eight angular samples and an integer axial count.",
-    );
-  const sample = grayField(options.artwork);
+function sleeveProfile(d, clearance) {
   const housingBore = d.radius - d.thickness;
   const half = housingBore - clearance;
   const housingCorner =
     (Math.min(Math.max(0, d.cornerRadius), d.radius) * housingBore) / d.radius;
   const corner = Math.max(0, housingCorner - clearance);
   const isSquare = d.shape === "square";
-  const capOverlap = d.thickness + d.clearance - clearance;
-  const occupied = Math.max(
-    d.inner + d.clearance + 0.6 + d.thickness,
-    d.heatsinkDiameter / 2 + 3,
-    d.buttonDiameter / 2 + 3,
-    Math.hypot(d.pcbWidth, d.pcbLength) / 2,
-  );
-  if (capOverlap < 0.12 || half - max <= occupied + 0.5)
-    throw Error(
-      "Sleeve dimensions leave insufficient cap capture or internal hardware clearance.",
-    );
-  const zMin = d.zNear,
-    zMax = d.depth - d.thickness - 3.7 - clearance;
-  const directions = Array.from({ length: n }, (_, i) => [
-    Math.cos((i * TAU) / n),
-    Math.sin((i * TAU) / n),
-  ]);
   // Inward offsets of a rounded rectangle shrink its corner radius to zero.
   function radius(ux, uy, inset) {
     const h = half - inset,
       c = Math.max(0, corner - inset);
     return isSquare ? h * squareScale(ux, uy, h, c) : h;
   }
+  const perimeter = isSquare ? 8 * (half - corner) + TAU * corner : TAU * half;
+  return { half, corner, isSquare, radius, perimeter };
+}
+function angularSampling(d, profile, n) {
+  const { radius, isSquare, perimeter } = profile;
+  const directions = Array.from({ length: n }, (_, i) => [
+    Math.cos((i * TAU) / n),
+    Math.sin((i * TAU) / n),
+  ]);
   let activeZMin = Infinity,
     activeZMax = -Infinity;
   for (const [ux, uy] of directions) {
@@ -146,6 +125,105 @@ export function buildRelief(project = {}, options = {}) {
       d.emitterZ * (1 - r / (d.wallRadius * factor)),
     );
   }
+  // Every octant has the same arc lengths. The rounded-square octant
+  // consists of a straight side followed by half of a quarter-circle.
+  let maximumArcSpacing = perimeter / n;
+  if (isSquare) {
+    const straight = profile.half - profile.corner;
+    let previous = 0;
+    for (let i = 1; i <= n / 8; i++) {
+      const [ux, uy] = directions[i],
+        r = radius(ux, uy, 0),
+        x = ux * r,
+        y = uy * r;
+      const length =
+        y <= straight
+          ? y
+          : straight + profile.corner * Math.atan2(y - straight, x - straight);
+      maximumArcSpacing = Math.max(maximumArcSpacing, length - previous);
+      previous = length;
+    }
+  }
+  return {
+    directions,
+    activeZMin,
+    activeZMax,
+    meanArcSpacing: perimeter / n,
+    maximumArcSpacing,
+  };
+}
+
+/** Choose a bounded mesh from the target circumferential sampling distance in millimetres. */
+export function fineReliefSampling(project = {}, options = {}) {
+  const d = sideDimensions(project);
+  const spacing = range(
+    options.spacing ?? project.nozzle ?? 0.4,
+    0.1,
+    2,
+    "Relief sampling distance",
+  );
+  const profile = sleeveProfile(
+    d,
+    range(
+      options.clearance ?? RELIEF_DEFAULTS.clearance,
+      0.15,
+      1.2,
+      "Sleeve clearance",
+    ),
+  );
+  const wanted = Math.max(32, 8 * Math.ceil(profile.perimeter / (8 * spacing))),
+    n = Math.min(768, wanted);
+  const { activeZMin, activeZMax, meanArcSpacing, maximumArcSpacing } =
+    angularSampling(d, profile, n);
+  const axial = Math.max(8, 1 + Math.ceil((activeZMax - activeZMin) / spacing)),
+    rows = Math.min(128, axial);
+  return {
+    radialSamples: n,
+    axialSamples: rows,
+    requestedSpacing: spacing,
+    radialCapped: n < wanted,
+    axialCapped: rows < axial,
+    meanArcSpacing,
+    maximumArcSpacing,
+    axialSpacing: (activeZMax - activeZMin) / (rows - 1),
+  };
+}
+/** Laminar closed sleeve in world millimetres, with thickness varying inward from its fitting surface. */
+export function buildRelief(project = {}, options = {}) {
+  const d = sideDimensions(project),
+    o = { ...RELIEF_DEFAULTS, ...options };
+  const min = range(o.minThickness, 0.4, 3.2, "Minimum thickness");
+  const max = range(o.maxThickness, min, 3.2, "Maximum thickness");
+  const clearance = range(o.clearance, 0.15, 1.2, "Sleeve clearance");
+  const n = range(o.radialSamples, 32, 768, "Angular samples"),
+    rows = range(o.axialSamples, 8, 128, "Axial samples");
+  if (!Number.isInteger(n) || n % 8 || !Number.isInteger(rows))
+    throw Error(
+      "Use a multiple of eight angular samples and an integer axial count.",
+    );
+  const sample = grayField(options.artwork);
+  const profile = sleeveProfile(d, clearance);
+  const { half, corner, isSquare, radius } = profile;
+  const capOverlap = d.thickness + d.clearance - clearance;
+  const occupied = Math.max(
+    d.inner + d.clearance + 0.6 + d.thickness,
+    d.heatsinkDiameter / 2 + 3,
+    d.buttonDiameter / 2 + 3,
+    Math.hypot(d.pcbWidth, d.pcbLength) / 2,
+  );
+  if (capOverlap < 0.12 || half - max <= occupied + 0.5)
+    throw Error(
+      "Sleeve dimensions leave insufficient cap capture or internal hardware clearance.",
+    );
+  const zMin = d.zNear,
+    zMax = d.depth - d.thickness - 3.7 - clearance;
+  const {
+    directions,
+    activeZMin,
+    activeZMax,
+    meanArcSpacing,
+    maximumArcSpacing,
+  } = angularSampling(d, profile, n);
   if (!(zMin < activeZMin && activeZMin < activeZMax && activeZMax < zMax))
     throw Error(
       "The axial capture band does not span the active optical window.",
@@ -161,7 +239,8 @@ export function buildRelief(project = {}, options = {}) {
   const values = new Float32Array(n * rows),
     cosines = new Float32Array(n * rows);
   const positions = new Float32Array(6 * n * zRows.length),
-    indices = [];
+    indices = new Uint32Array(12 * n * zRows.length);
+  let cursor = 0;
   const vertex = (i, j, side) => 2 * (j * n + ((i + n) % n)) + side;
   let smallest = Infinity,
     largest = -Infinity,
@@ -218,7 +297,8 @@ export function buildRelief(project = {}, options = {}) {
     }
   }
   function quad(a, b, c, d) {
-    indices.push(a, b, c, a, c, d);
+    indices.set([a, b, c, a, c, d], cursor);
+    cursor += 6;
   }
   for (let i = 0; i < n; i++) {
     for (let j = 1; j < zRows.length; j++) {
@@ -247,7 +327,7 @@ export function buildRelief(project = {}, options = {}) {
   const mesh = {
     name: "Translucent relief insert",
     positions,
-    indices: Uint32Array.from(indices),
+    indices,
   };
   return {
     mesh,
@@ -265,6 +345,9 @@ export function buildRelief(project = {}, options = {}) {
       maxThickness: max,
       radialClearance: clearance,
       axialClearance: clearance,
+      meanArcSpacing,
+      maximumArcSpacing,
+      axialSpacing: (activeZMax - activeZMin) / (rows - 1),
       radialSamples: n,
       axialSamples: rows,
       minimumSampledThickness: smallest,
