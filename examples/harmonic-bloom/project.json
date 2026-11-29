@@ -1,7 +1,6 @@
 {
-  "version": 1,
-  "name": "Harmonic bloom",
   "shape": "round",
+  "lightExit": "side",
   "diameter": 96,
   "width": 96,
   "cornerRadius": 11,
@@ -25,6 +24,7 @@
   "cableAngle": 270,
   "minFeature": 0.9,
   "bridgeWidth": 1.2,
+  "version": 2,
   "pattern": {
     "id": "harmonic-bloom",
     "symmetry": 8,
@@ -43,5 +43,20 @@
     "mode": "polar",
     "expression": "0.64 + 0.26*cos(k*theta)",
     "text": "LUMA"
-  }
+  },
+  "led": true,
+  "brightness": 1,
+  "temperature": 2700,
+  "ambient": 0.25,
+  "exposure": 1,
+  "wallColor": "#413a32",
+  "finish": "Graphite",
+  "material": "PETG",
+  "printOrientation": "back",
+  "emitterSize": 1.6,
+  "beamAngle": 120,
+  "nozzle": 0.4,
+  "layerHeight": 0.2,
+  "buildVolume": 220,
+  "name": "Harmonic bloom"
 }

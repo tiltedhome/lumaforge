@@ -1,0 +1,85 @@
+{
+  "triangles": 72984,
+  "volumeCm3": 65.82582816038467,
+  "massG": 83.59880176368854,
+  "extrusionMinutes": 304.7492044462253,
+  "assumptions": {
+    "densityGcm3": 1.27,
+    "speedMmPerSecond": 45,
+    "flowMm3PerSecond": 3.6000000000000005
+  },
+  "minimumSampledWebMm": 1.4896457713578464,
+  "minimumSampledOpeningMm": 0.6134768366869439,
+  "parts": [
+    {
+      "name": "Housing",
+      "dimensionsMm": [
+        96,
+        96,
+        37
+      ],
+      "volumeMm3": 43277.69471595371,
+      "support": {
+        "areaMm2": 1475.829208408237,
+        "bedContactMm2": 8636.022700614476
+      },
+      "sliceAudit": {
+        "layers": 185,
+        "emptyLayers": 0,
+        "layersWithBrokenLoops": 0,
+        "midpointVolumeMm3": 43275.848950985455,
+        "layerHeightMm": 0.2
+      }
+    },
+    {
+      "name": "Wall mount",
+      "dimensionsMm": [
+        42.79999923706055,
+        42.616920471191406,
+        9.100000381469727
+      ],
+      "volumeMm3": 3504.5020963180505,
+      "support": {
+        "areaMm2": 87.96842311102654,
+        "bedContactMm2": 1048.1139700965655
+      },
+      "sliceAudit": {
+        "layers": 46,
+        "emptyLayers": 0,
+        "layersWithBrokenLoops": 0,
+        "midpointVolumeMm3": 3506.5407013241966,
+        "layerHeightMm": 0.2
+      }
+    },
+    {
+      "name": "Front cap",
+      "dimensionsMm": [
+        96,
+        96,
+        5.700000762939453
+      ],
+      "volumeMm3": 19043.631348112915,
+      "support": {
+        "areaMm2": 8442.6071145055,
+        "bedContactMm2": 353.3403867237794
+      },
+      "sliceAudit": {
+        "layers": 29,
+        "emptyLayers": 0,
+        "layersWithBrokenLoops": 0,
+        "midpointVolumeMm3": 18204.89201801395,
+        "layerHeightMm": 0.2
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "label": "Overhang screening",
+      "detail": "10006 mm² of downward faces at ≥45° from vertical in back-down orientation; inspect bridges and support in a slicer."
+    },
+    {
+      "label": "Thermal qualification",
+      "detail": "Measure the assembled LED board, heatsink and enclosure under sustained load."
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
 import { auditSurface } from "../scripts/surface-audit.js";
 import { buildGeometry, geometryDimensions } from "../src/geometry.js";
 import { createPattern } from "../src/patterns.js";
@@ -22,9 +23,12 @@ for (const slug of ["harmonic-bloom", "square-resonance"]) {
   test(`shipped ${slug} parts reproduce from the project and have no detected crossing faces`, () => {
     const dir = `examples/${slug}`;
     const project = JSON.parse(readFileSync(`${dir}/project.json`, "utf8"));
+    assert.equal(project.version, 2);
+    assert.equal(project.lightExit, "side");
     const fn = createPattern(project.pattern),
       radius = geometryDimensions(project).wallRadius;
     const g = buildGeometry(project, (x, y) => fn(x / radius, y / radius));
+    const files = [];
     for (const mesh of g.components) {
       assert.deepEqual(
         auditSurface(mesh),
@@ -32,11 +36,55 @@ for (const slug of ["harmonic-bloom", "square-resonance"]) {
         mesh.name + " contains intersecting faces.",
       );
       const file = mesh.name.toLowerCase().replace(/\s+/g, "-") + ".stl";
+      files.push(dir + "/" + file);
       assert(
         readFileSync(`${dir}/${file}`).equals(encodeSTL(mesh)),
         mesh.name +
           " differs from sample STL; reproduce with node scripts/examples.js.",
       );
     }
+    const reported = JSON.parse(
+      readFileSync(dir + "/manufacturing.json", "utf8"),
+    );
+    assert(
+      reported.minimumSampledWebMm >= project.minFeature,
+      "Sampled sleeve web below printer constraint.",
+    );
+    assert(
+      reported.minimumSampledOpeningMm >= project.nozzle,
+      "Sample aperture narrower than the configured nozzle.",
+    );
+    const imported = JSON.parse(
+      execFileSync("python3", ["tests/read_models.py", ...files], {
+        encoding: "utf8",
+      }),
+    );
+    const slices = JSON.parse(
+      execFileSync(
+        "python3",
+        ["scripts/slice_audit.py", String(project.layerHeight), ...files],
+        { encoding: "utf8" },
+      ),
+    );
+    for (const [i, slice] of slices.entries()) {
+      assert.deepEqual(slice, reported.parts[i].sliceAudit);
+      assert.equal(slice.layersWithBrokenLoops, 0, reported.parts[i].name);
+      assert.equal(slice.emptyLayers, 0, reported.parts[i].name);
+    }
+    let volumeMm3 = 0,
+      triangles = 0;
+    for (const part of imported) {
+      assert(part.watertight && part.vertex_manifold && part.signed_volume > 0);
+      volumeMm3 += part.signed_volume;
+      triangles += part.triangles;
+    }
+    assert.equal(reported.triangles, triangles);
+    assert(Math.abs(reported.volumeCm3 - volumeMm3 / 1000) < 1e-6);
+    assert(Math.abs(reported.massG - (volumeMm3 * 1.27) / 1000) < 1e-6); // PETG, 100% deposition
+    const extrusionRate = project.nozzle * project.layerHeight * 45;
+    assert(
+      Math.abs(reported.extrusionMinutes - volumeMm3 / extrusionRate / 60) <
+        1e-6,
+    );
   });
 }
