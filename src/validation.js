@@ -126,7 +126,7 @@ export function manufacturingReport(geometry, project = {}) {
     check(
       "Sampled aperture width",
       sampledOpening >= p.nozzle ? "pass" : "warn",
-      `Narrowest measured single-cell opening ${sampledOpening.toFixed(2)} mm · nozzle ${p.nozzle} mm. Slicer compensation and flow can close small openings.`,
+      `Narrowest sampled opening ${sampledOpening.toFixed(2)} mm · nozzle ${p.nozzle} mm. Slicer compensation and flow can close small openings.`,
     );
   }
   const warnings = geometry.stats?.warnings ?? [];
