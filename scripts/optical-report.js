@@ -1,8 +1,11 @@
 // Use the production worker entry and capture its final verified field in Node.
 import { mkdir, writeFile } from "node:fs/promises";
+import { auditSidewall } from "./sidewall-audit.js";
+import { buildGeometry, geometryDimensions } from "../src/geometry.js";
 import { DEFAULT_PROJECT } from "../src/state.js";
 
 const results = [];
+const paths = [];
 let configuration;
 globalThis.self = {
   postMessage(result) {
@@ -10,6 +13,22 @@ globalThis.self = {
     if (result.intermediate) return;
     const { illumination, analysis, report, geometry } = result;
     const { map, ...counts } = analysis;
+    if (configuration.mode !== "Interactive") {
+      const dims = geometryDimensions({
+        ...DEFAULT_PROJECT,
+        shape: configuration.shape,
+      });
+      const blank = buildGeometry(dims, () => false);
+      paths.push({
+        shape: configuration.shape,
+        pattern: configuration.pattern,
+        ...auditSidewall(geometry, blank, dims, {
+          extent: 180,
+          samples: illumination.samples,
+          emitterSize: configuration.emitterSizeMm,
+        }),
+      });
+    }
     results.push({
       ...configuration,
       resolution: illumination.width,
@@ -49,4 +68,9 @@ await writeFile(
   "reports/default-optics.json",
   JSON.stringify(results, null, 2) + "\n",
 );
+await writeFile(
+  "reports/sidewall-paths.json",
+  JSON.stringify(paths, null, 2) + "\n",
+);
+for (const path of paths) console.log("Sidewall audit", JSON.stringify(path));
 for (const r of results) console.log(r.shape, r.mode, r.visibleIoU);

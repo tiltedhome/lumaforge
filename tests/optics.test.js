@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { auditSidewall } from "../scripts/sidewall-audit.js";
 import { buildGeometry, geometryDimensions } from "../src/geometry.js";
 import { renderProjection, analyzeProjection } from "../src/optics.js";
 
@@ -179,8 +180,7 @@ for (const shape of ["round", "square"]) {
           ) <= corner
         );
       }
-      const target = (x, y) =>
-        x > 0 && inside(x, y, 140.8) && !inside(x, y, 64);
+      const target = (x, y) => x > 0 && inside(x, y, 144) && !inside(x, y, 64);
       const model = buildGeometry({ shape }, target);
       const image = renderProjection(model, {
         extent: 180,
@@ -200,6 +200,39 @@ for (const shape of ["round", "square"]) {
       assert.equal(check.occluded, 0);
       assert.ok(check.desired > 15000 / 2);
       assert.ok(check.visibleIoU >= 0.95);
+      const blank = buildGeometry({ shape }, () => false);
+      for (const samples of [1, 16]) {
+        const experiment = auditSidewall(model, blank, dims, { samples });
+        t.diagnostic(JSON.stringify(experiment));
+        assert.ok(
+          experiment.visibleBase > 7500,
+          "the open sleeve must illuminate the wall",
+        );
+        assert.equal(
+          experiment.visibleWithSleeveCovered,
+          0,
+          "opaque side band must extinguish exterior emission",
+        );
+        assert.equal(
+          experiment.allWithSleeveCovered,
+          0,
+          "rear deck, fastener, cable exit or mount leaks direct light",
+        );
+        assert.equal(
+          experiment.changedWhenRearCovered,
+          0,
+          "rear shadow stop must leave every wall sample unchanged",
+        );
+        if (samples === 1) {
+          assert.equal(experiment.referenceRays, 48);
+          assert.equal(experiment.unobstructedReferenceRays, 48);
+          assert.equal(
+            experiment.blankSidewallHits,
+            48,
+            "the closed copy must intercept each transmitted segment in its sleeve",
+          );
+        }
+      }
     },
   );
 }
@@ -218,4 +251,66 @@ test("missed target within a structural repair is counted once, preserving the I
   assert.equal(result.bridgeLoss, 1);
   assert.equal(result.lost, 4);
   assert.equal(result.visibleIoU, 0.5);
+});
+
+test("legacy rear stencil is independently distinguished from a perimeter stencil", () => {
+  const config = { lightExit: "rear" };
+  const target = (x, y) =>
+    x > 0 && Math.hypot(x, y) > 64 && Math.hypot(x, y) < 140.8;
+  const model = buildGeometry(config, target);
+  const blank = buildGeometry(config, () => false);
+  const dims = geometryDimensions(config);
+  const check = auditSidewall(model, blank, dims);
+  assert.ok(check.visibleBase > 7500);
+  assert.equal(check.visibleWithSleeveCovered, check.visibleBase);
+  assert.ok(check.changedWhenRearCovered >= check.visibleBase);
+  assert.equal(check.blankSidewallHits, 0);
+});
+
+test("finite-source blur across a thick sidewall edge agrees with independent emitter-area integration", (t) => {
+  const wall = (x) => ({
+    positions: new Float32Array([x, -50, 0, x, 0, 0, x, 0, 20, x, -50, 20]),
+    indices: new Uint32Array([0, 1, 2, 2, 3, 0]),
+  });
+  const model = {
+    source: [0, 0, 20],
+    components: [wall(5), wall(6)],
+    hardware: [],
+  };
+  const image = renderProjection(model, {
+    resolution: 256,
+    extent: 22,
+    emitterSize: 1.6,
+    samples: 16,
+  });
+  let sum = 0,
+    count = 0,
+    max = 0;
+  for (let i = 0; i < image.visibility.length; i++) {
+    const [x, y] = world(image, i);
+    if (x < 12 || x > 20 || Math.abs(y) > 1.5) continue;
+    // For source (u,v), intersection at side x=a has positive y iff
+    // v > -(a-u)*y/(x-a). Both the 5 and 6 mm faces must clear the edge.
+    // Integrate the exact cleared emitter height independently along u.
+    let integral = 0;
+    for (let j = 0; j < 256; j++) {
+      const u = -0.8 + (1.6 * (j + 0.5)) / 256;
+      const vmin = Math.max((-(5 - u) * y) / (x - 5), (-(6 - u) * y) / (x - 6));
+      integral += Math.max(0, Math.min(1, (0.8 - vmin) / 1.6)) / 256;
+    }
+    if (integral <= 0 || integral >= 1) continue;
+    const error = Math.abs(image.visibility[i] - integral);
+    sum += error;
+    count++;
+    max = Math.max(max, error);
+  }
+  t.diagnostic(
+    "4x4 source MAE on partial-transmission side-edge samples = " +
+      sum / count +
+      "; maximum = " +
+      max,
+  );
+  assert.ok(count > 400);
+  assert.ok(sum / count < 0.065);
+  assert.ok(max < 0.126);
 });
