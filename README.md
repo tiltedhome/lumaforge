@@ -6,7 +6,9 @@ LumaForge is a browser-local design studio for a wall-mounted, single-emitter pr
 
 ## Open the studio
 
-Open the supplied `lumaforge-offline.html` in a desktop browser, or serve the repository using `python3 -m http.server 3000` and visit `http://localhost:3000/`. The static site supports repository subpaths. The application has no runtime package downloads, backend, accounts or external compute.
+LumaForge is a responsive web app. Open the hosted site in a phone, tablet or desktop browser. On a phone, tap **Adjust** to open the bottom sheet and pinch the viewport to zoom. On desktop, the inspector stays beside the viewport.
+
+The web distribution serves `index.html` at its root. For a local preview, serve the repository with `python3 -m http.server 3000` and open it on that computer at `http://localhost:3000/`. A separate single-file edition, `lumaforge-offline.html`, is available for desktop use without a server. The static site supports repository subpaths. The application has no runtime package downloads, backend, accounts or external compute.
 
 1. Start in **Projection**. Tap the center button or **LED on** to switch the source. Drag to orbit, scroll or pinch to zoom, and Shift-drag or use two fingers to pan. The camera controls include a front view and reset.
 2. Open **Pattern library**. Choose **Stencil lettering**, **Polar equation** or **Vector emblem** to enter text, an equation or artwork. Apply the editor, then use the Pattern view to inspect the requested wall mask. Advanced controls include recursive Boolean layers. **Animate** rotates the target preview while preserving the printable design.
