@@ -28,12 +28,12 @@ function boundary(dx, dy, dims) {
 }
 
 function stops(dims, zRear) {
-  const sleevePositions = [],
-    rearPositions = [0, 0, zRear],
-    sleeveIndices = [],
-    rearIndices = [];
   const n = 720,
     clearance = 0.02;
+  const sleevePositions = [],
+    rearPositions = [0, 0, zRear - clearance],
+    sleeveIndices = [],
+    rearIndices = [];
   // Wrap the sleeve just outside the shell, from back lip to above the die.
   // The disk covers only the rear exit plane. A side-transmitted ray is already
   // outside its footprint when it descends to this plane.
