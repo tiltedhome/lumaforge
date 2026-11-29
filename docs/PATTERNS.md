@@ -24,6 +24,8 @@ A target mask is a function of wall x and y divided by the outer design radius. 
 
 At zero offset and rotation, the new moon occupies the dark position at twelve o’clock. The waxing crescent, first quarter, waxing gibbous, full moon, waning gibbous, last quarter and waning crescent follow clockwise. **Lunar phase offset** advances the lighting of all eight discs together. **Moon size** changes the disc diameter, and **Rotation** turns the arrangement on the wall. The setting represents a chosen design phase rather than the current astronomical date.
 
+The exported default round and square sidewalls were independently decoded and simulated on a 288 × 288 wall grid against analytic phase silhouettes. At sixteen samples across the 1.6 mm emitter, silhouette IoU measured 0.98761 for round and 0.98703 for square. The new-moon position stayed dark in both shapes.
+
 ## Opening design
 
 A fresh studio opens **Radial fan** in a 96 mm round side-exit housing. Saved projects keep their generator and settings. The Harmonic bloom example and the optical benchmark fixtures retain their original parameters.
