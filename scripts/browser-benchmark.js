@@ -73,6 +73,37 @@ try {
       startupMs: startup,
       ...result,
     });
+    // Reopen the default perspective without the last orbit or its reduced raster.
+    await p.reload();
+    await p
+      .locator("#views")
+      .getByRole("button", { name: "Model", exact: true })
+      .click();
+    if (name === "mobile") {
+      if (!(await p.locator("#controls-tabs").isVisible()))
+        await p.locator("#sheet").click();
+      await p.getByLabel("Housing shape").selectOption("square");
+      await p
+        .locator("#controls-tabs")
+        .getByRole("button", { name: "Light", exact: true })
+        .click();
+      await p
+        .getByRole("button", { name: "Inspect sidewall", exact: true })
+        .click();
+    }
+    await p.waitForFunction(
+      () => !document.querySelector("#stage").classList.contains("loading"),
+    );
+    await p.locator("#scene").scrollIntoViewIfNeeded();
+    await p.evaluate(
+      () =>
+        new Promise((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(resolve)),
+        ),
+    );
+    await p
+      .locator("#scene")
+      .screenshot({ path: "docs/screenshots/" + name + "-sidewall.png" });
     await p.close();
   }
 } finally {

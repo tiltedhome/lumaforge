@@ -5,6 +5,7 @@ import { buildGeometry, geometryDimensions } from "../src/geometry.js";
 import { createPattern } from "../src/patterns.js";
 import { renderProjection } from "../src/optics.js";
 import { encodeSTL } from "../src/exports.js";
+import { DEFAULT_PROJECT } from "../src/state.js";
 
 const report = {
   date: new Date().toISOString(),
@@ -21,9 +22,10 @@ for (const shape of ["round", "square"]) {
   const measurements = [];
   for (let run = 0; run < 3; run++) {
     const start = performance.now();
-    const size = geometryDimensions({ shape }).wallRadius;
-    const p = createPattern({ id: "harmonic-bloom" });
-    const model = buildGeometry({ shape }, (x, y) => p(x / size, y / size));
+    const project = { ...DEFAULT_PROJECT, shape };
+    const size = geometryDimensions(project).wallRadius;
+    const p = createPattern(project.pattern);
+    const model = buildGeometry(project, (x, y) => p(x / size, y / size));
     const built = performance.now();
     const preview = renderProjection(model, {
       resolution: 384,
@@ -53,7 +55,7 @@ for (const shape of ["round", "square"]) {
   }
   report.fixtures.push({
     shape,
-    pattern: "harmonic-bloom",
+    pattern: DEFAULT_PROJECT.pattern.id,
     previewResolution: 384,
     precisionResolution: 512,
     previewSamples: 4,
