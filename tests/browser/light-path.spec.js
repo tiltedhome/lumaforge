@@ -22,15 +22,28 @@ test("light path opens the sidewall example without replacing an older saved lam
   await expect(
     dialog.getByRole("heading", { name: "Light path", exact: true }),
   ).toBeVisible();
-  await expect(dialog.locator("svg").first()).toBeVisible();
+  const report = dialog.locator(".path-inspector");
+  await expect(report).toHaveAttribute("data-mode", "side");
+  await expect(report).toHaveAttribute("data-transmitted", /^[1-9]\d*$/);
+  await expect(
+    report.getByRole("img", {
+      name: "Wall-mounted lamp optical cross-section",
+    }),
+  ).toBeVisible();
   await dialog.locator("#close").click();
   await expect(page.locator("h1")).toHaveText("Radial fan");
   await expect(page.locator("#exit-mode")).toHaveText("SIDEWALL EXIT");
   await page.locator("#led").click();
+  await page.locator("#light-path").click();
+  await expect(report).toHaveAttribute("data-transmitted", "0");
+  await dialog.locator("#close").click();
   await page.goto("./");
   await expect(page.locator("#exit-mode")).toHaveText("REAR EXIT");
   await expect(page.locator("#led")).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("h1")).toHaveText("Harmonic bloom");
+  await page.locator("#light-path").click();
+  await expect(report).toHaveAttribute("data-mode", "rear");
+  await dialog.locator("#close").click();
   await page.locator("#convert-rear").click();
   await expect(page.locator("#light-path")).toBeEnabled();
   await expect(page.locator("#exit-mode")).toHaveText("SIDEWALL EXIT");

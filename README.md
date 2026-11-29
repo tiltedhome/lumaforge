@@ -1,6 +1,6 @@
 # LumaForge
 
-LumaForge is a browser-local design studio for a wall-mounted, single-emitter projection lamp. New lamps project through patterned openings around the sidewall. Choose a pattern, inspect its prediction on the wall, configure a round or rounded-square housing, and export printable parts. The optical solver casts shadows from the same indexed triangles used for STL and 3MF export.
+LumaForge is a browser-local design studio for a wall-mounted, single-emitter projection lamp. New lamps open on Radial fan. Eight broad light fans leave through windows in the perimeter sleeve and land on the mounting wall. Choose a pattern, inspect its prediction on the wall, configure a round or rounded-square housing, and export printable parts. The optical solver casts shadows from the same indexed triangles used for STL and 3MF export.
 
 ![LumaForge optical workspace](docs/screenshots/desktop.png)
 
@@ -19,6 +19,8 @@ The web distribution serves `index.html` at its root. For a local preview, serve
 **Grayscale relief** opens a separate designer for a removable, variable-thickness sidewall sleeve and its windowed carrier. Import a grayscale image or try the procedural example. Compare the printable thickness map with the estimated direct light on the wall, then download the sleeve and carrier. Measure transmission for the chosen filament using the [0.4 mm calibration coupon](examples/calibration-coupon-0.4mm.stl) and [measurement guide](docs/CALIBRATION_COUPON.md). [Open the relief designer](https://tiltedhome.github.io/lumaforge/relief.html)
 
 **Projection reach** adjusts the physical opening heights. On the default round lamp the outer radius can go from 96 to 288 mm. A 0.4 mm nozzle can produce thin perimeters. At 100 mm radius, the default opaque-stencil design has conservative stroke estimates of 5.62 mm tangentially and 8.03 mm radially. Source size, the angle to the wall and the sampled sleeve geometry all affect the result. [Detail estimates and assumptions](docs/optics.md)
+
+Open **Light path** below the Projection viewport to see a section through the actual lamp. The diagram traces rays from the LED through the housing to the wall. In a saved rear-exit design, **Use sidewall openings** rebuilds the lamp and **Undo** restores it. The [Radial fan example](https://tiltedhome.github.io/lumaforge/?example=radial-fan) opens separately from the saved project. Its [light-path section](https://tiltedhome.github.io/lumaforge/?example=radial-fan&inspect=path) opens directly.
 
 Older projects retain their original rear-face openings when reopened. Changing **Light exits** to **Sidewall** rebuilds the physical housing using the saved pattern. Undo restores the previous design.
 
