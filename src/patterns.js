@@ -17,7 +17,7 @@ export const PRESETS = [
 ].map(([id, name, family]) => ({ id, name, family }));
 export const DEFAULT_PATTERN = Object.freeze({
   id: "harmonic-bloom",
-  symmetry: 12,
+  symmetry: 8,
   complexity: 3,
   density: 0.55,
   scale: 1,
@@ -311,22 +311,38 @@ function makeField(p) {
         },
         720,
       );
-  } else if (p.id === "harmonic-bloom" || p.id === "rosette") {
-    const weaves =
-      p.id === "rosette" ? 1 : Math.min(4, 1 + Math.floor(complexity / 2));
-    for (let j = 0; j < weaves; j++)
+  } else if (p.id === "harmonic-bloom") {
+    // Swept, overlapping petals open tangentially as their radii grow. Their
+    // roots enter the obscured zone and their lobes stay within the outer rim.
+    for (let i = 0; i < n; i++)
       curve(
         segments,
         (t) => {
-          const wave = (1 + Math.cos(n * t + phase + (j * tau) / weaves)) * 0.5;
-          const r =
-            0.35 +
-            0.57 * wave ** curvePower +
-            0.018 * Math.sin(harmonics * n * t + phase);
-          return polar(r, t + (p.id === "rosette" ? 0 : 0.12) * (r - 0.35));
+          const u = (1 + Math.cos(t)) * 0.5;
+          const r = 0.41 + 0.55 * u ** curvePower;
+          const sweep = (0.46 + 0.08 * complexity) * (u - 0.5);
+          const side =
+            (0.46 + 0.27 * density) * Math.sin(t) * (0.3 + 0.9 * (1 - u));
+          const harmonic =
+            0.028 * Math.sin(harmonics * t + phase) * Math.sin(t);
+          return polar(r, (i * tau) / n + phase + sweep + side + harmonic);
         },
-        Math.max(384, n * 48),
+        120,
       );
+  } else if (p.id === "rosette") {
+    curve(
+      segments,
+      (t) => {
+        const wave = (1 + Math.cos(n * t + phase)) * 0.5;
+        return polar(
+          0.35 +
+            0.57 * wave ** curvePower +
+            0.018 * Math.sin(harmonics * n * t + phase),
+          t,
+        );
+      },
+      Math.max(384, n * 48),
+    );
   } else if (p.id === "spirograph") {
     const a = n - 1;
     curve(

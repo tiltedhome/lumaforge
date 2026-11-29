@@ -4,7 +4,7 @@ A target mask is a function of wall x and y divided by the outer design radius. 
 
 | Preset | Construction |
 | --- | --- |
-| Harmonic bloom | Phase-shifted polar curves with a secondary harmonic |
+| Harmonic bloom | Curved polar petals with a tangential sweep and secondary harmonic |
 | Aurora rosette | A single closed, rotationally symmetric polar curve |
 | Spirograph | Hypotrochoid with symmetry-dependent inner frequency |
 | Orbital resonance | Rotated eccentric orbital ellipses |
