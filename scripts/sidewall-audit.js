@@ -69,7 +69,7 @@ function stops(dims, zRear) {
   };
 }
 
-function nearestHit(mesh, s, d) {
+export function nearestHit(mesh, s, d) {
   // Double-sided Möller–Trumbore limited to the emitter-to-wall segment.
   // This reader consumes only triangle indices and physical coordinates.
   const p = mesh.positions,
