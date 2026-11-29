@@ -64,3 +64,17 @@ test('mesh audit detects a reversed and missing face',()=>{
   assert.ok(validateMesh(flipped).misoriented>0);
   assert.ok(!validateMesh({...mesh,indices:mesh.indices.slice(3)}).watertight);
 });
+
+test('serviceable post retains the mask and the screw carrier clears the default stack',()=>{
+  const d=geometryDimensions(),g=buildGeometry({},()=>true);
+  assert.ok(validateMesh(g.mount).bounds.max[2]>d.zNear+d.clearance);
+  assert.ok(g.hardware.find(x=>x.name==='Metal spacers'));
+  const sink=g.hardware.find(x=>x.name==='Heatsink');
+  assert.ok(validateMesh(sink).manifold);
+  assert.ok(validateMesh(sink).bounds.max[2]<d.depth-d.thickness);
+  assert.ok(validateMesh(g.hardware.find(x=>x.name==='Metal spacers')).shells===4);
+  for(const angle of [0,31,90,180,359]) {
+    const changed=buildGeometry({cableAngle:angle});
+    assert.ok(validateMesh(changed.mount).manifold);
+  }
+});

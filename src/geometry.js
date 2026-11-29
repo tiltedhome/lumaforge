@@ -6,11 +6,11 @@ export function rayAtPlane(source, target, planeZ) {
 }
 
 export const GEOMETRY_DEFAULTS = Object.freeze({
-  shape: 'round', diameter: 96, width: 96, cornerRadius: 11,
-  depth: 44, thickness: 2, emitterZ: 32, buttonDiameter: 14, clearance: 0.3,
+  shape: /** @type {'round' | 'square'} */ ('round'), diameter: 96, width: 96, cornerRadius: 11,
+  depth: 44, thickness: 2, emitterZ: 32, buttonDiameter: 14, clearance: 0.3, ledWidth: 3.5, ledHeight: 0.7,
   substrateDiameter: 16, substrateThickness: 1.6, heatsinkDiameter: 23,
   heatsinkHeight: 5, pcbWidth: 10, pcbLength: 15, pcbThickness: 1.6,
-  mountDiameter: 28, screwDiameter: 3.4, cableWidth: 5, minFeature: 0.9, bridgeWidth: 1.2,
+  mountDiameter: 28, screwDiameter: 3.4, cableWidth: 5, cableAngle: 270, minFeature: 0.9, bridgeWidth: 1.2,
 });
 
 const tau = Math.PI * 2;
@@ -30,7 +30,7 @@ export function geometryDimensions(project = {}) {
       p.buttonDiameter <= 2 || p.buttonDiameter >= radius || p.minFeature <= 0 || p.bridgeWidth <= 0) {
     throw new Error('Housing, emitter or mounting dimensions leave insufficient space.');
   }
-  for (const key of ['heatsinkHeight','heatsinkDiameter','pcbLength','pcbWidth','pcbThickness','substrateDiameter','substrateThickness','screwDiameter','cableWidth']) {
+  for (const key of ['ledWidth','ledHeight','heatsinkHeight','heatsinkDiameter','pcbLength','pcbWidth','pcbThickness','substrateDiameter','substrateThickness','screwDiameter','cableWidth']) {
     if (p[key] <= 0 || p[key] >= radius * 2) throw new Error('Hardware dimension out of range: ' + key);
   }
   const zNear = p.emitterZ * .75;
@@ -178,30 +178,76 @@ function makeHousing(d,target) {
   }
   const rim=d.depth-d.thickness;
   loft(builder,ring,n,[[d.radius,d.zNear],[d.radius,rim-.45],[d.radius-.35,rim],
-    [d.radius-d.thickness,rim],[d.radius-d.thickness,d.zNear]],false);
+    [d.radius-d.thickness,rim],[d.radius-d.thickness,rim-1.1],
+    [d.radius-d.thickness+.55,rim-1.7],[d.radius-d.thickness+.55,rim-2.8],
+    [d.radius-d.thickness,rim-3.4],[d.radius-d.thickness,d.zNear]],false);
   return {mesh:builder.finish(),mask:{zNear:d.zNear,zFar:d.zFar,wallRadius:d.wallRadius,
     sectors:n,rows:layers,desired,open,bridged:desired-open}};
 }
 
+// Four axial screws run through slots in the cap and metal spacers into the sink.
+function heatCarrier(d) {
+  const hole=d.buttonDiameter/2+d.clearance;
+  const radius=(hole+d.heatsinkDiameter/2)/2;
+  const workable=radius-hole>=1.7 && d.heatsinkDiameter/2-radius>=1.7;
+  return {radius,workable,hole};
+}
+
+function capTabs(mesh,ring,n,d,inner,outer,roof) {
+  const heights=[roof-3.7,roof-2.25,roof-1.8,roof];
+  const radii=[outer,outer+d.clearance+.28,outer+d.clearance+.28,outer];
+  const has=i=>((i+n)%n)%(n/4)<n/8;
+  const point=(i,level,isOuter)=>ring(i,isOuter?radii[level]:inner,heights[level]);
+  for(let i=0;i<n;i++) {
+    if(!has(i)) {
+      mesh.face(ring(i,inner,roof),ring(i+1,inner,roof),ring(i+1,outer,roof),ring(i,outer,roof));
+      continue;
+    }
+    mesh.face(point(i,0,false),point(i+1,0,false),point(i+1,0,true),point(i,0,true));
+    for(let k=0;k<heights.length-1;k++) {
+      mesh.face(point(i,k,true),point(i+1,k,true),point(i+1,k+1,true),point(i,k+1,true));
+      mesh.face(point(i,k,false),point(i,k+1,false),point(i+1,k+1,false),point(i+1,k,false));
+      if(!has(i-1)) mesh.face(point(i,k,false),point(i,k,true),point(i,k+1,true),point(i,k+1,false));
+      if(!has(i+1)) mesh.face(point(i+1,k,true),point(i+1,k,false),point(i+1,k+1,false),point(i+1,k+1,true));
+    }
+  }
+}
+
 function makeCap(d) {
   const n=128, ring=makeRing(d,n), shell=new MeshBuilder('Front cap');
-  const hole=d.buttonDiameter/2+d.clearance, roof=d.depth-d.thickness;
-  const lip=d.radius-d.thickness-d.clearance;
-  const holder=Math.max(hole+1,d.heatsinkDiameter/2+d.clearance);
+  const roof=d.depth-d.thickness, lip=d.radius-d.thickness-d.clearance;
+  const {hole,radius,workable}=heatCarrier(d);
+  const radii=workable?[hole+.45,radius-1.2,radius+1.2,radius+2.7]:[hole+.45,hole+2.7];
+  const join=radii.at(-1);
+  if(join>=lip-d.thickness) throw new Error('Button or heatsink exceeds the front cap mounting area.');
+  function isCut(i,j) {
+    const a=tau*(i+.5)/n;
+    return workable && j===1 && Math.min(Math.abs(Math.sin(a)),Math.abs(Math.cos(a))) < 1.35/(radius-1.2);
+  }
+  for(let j=0;j<radii.length-1;j++) for(let i=0;i<n;i++) {
+    if(isCut(i,j)) continue;
+    const plane=z=>[ring(i,radii[j],z,0),ring(i,radii[j+1],z,0),
+      ring(i+1,radii[j+1],z,0),ring(i+1,radii[j],z,0)];
+    const a=plane(roof),b=plane(d.depth);
+    shell.face(...a.slice().reverse());shell.face(...b);
+    const cuts=[isCut(i-1,j),isCut(i,j+1),isCut(i+1,j),isCut(i,j-1)];
+    for(let k=0;k<4;k++) if(cuts[k]) {
+      const m=(k+1)%4;shell.face(a[k],a[m],b[m],b[k]);
+    }
+  }
+  loft(shell,ring,n,[[hole+.45,d.depth,0],[hole,d.depth-.35,0],[hole,roof,0],[hole+.45,roof,0]],false);
+  loft(shell,ring,n,[[join,roof,0],[lip-d.thickness,roof]],false);
+  capTabs(shell,ring,n,d,lip-d.thickness,lip,roof);
   const bezel=Math.min(2,d.thickness*.6);
-  const collarFloor=Math.min(roof-.5,d.emitterZ+d.substrateThickness+d.heatsinkHeight);
-  const profile=[[hole,roof,0],[holder,roof,0],[holder,collarFloor,0],
-    [holder+d.thickness,collarFloor,0],[holder+d.thickness,roof,0],
-    [lip-d.thickness,roof],[lip-d.thickness,roof-2],[lip,roof-2],[lip,roof],
-    [d.radius-.35,roof],[d.radius,roof+.45],[d.radius,d.depth-bezel],[d.radius-.2,d.depth-bezel*.48],
-    [d.radius-bezel,d.depth]];
-  const outer=d.radius-bezel, inner=hole+1;
-  for (let r=outer-1.5;r>inner+1;r-=1.5) {
-    const w=clamp((r-inner)/(outer-inner),0,1);
+  const profile=[[lip,roof],[d.radius-.35,roof],[d.radius,roof+.45],[d.radius,d.depth-bezel],
+    [d.radius-.2,d.depth-bezel*.48],[d.radius-bezel,d.depth]];
+  const outer=d.radius-bezel;
+  for(let r=outer-1.5;r>join+1;r-=1.5) {
+    const w=clamp((r-join)/(outer-join),0,1);
     profile.push([r,d.depth,w],[r-.16,d.depth-.12,w],[r-.35,d.depth,w]);
   }
-  profile.push([hole+.45,d.depth,0],[hole,d.depth-.35,0]);
-  loft(shell,ring,n,profile);
+  profile.push([join,d.depth,0]);
+  loft(shell,ring,n,profile,false);
   return shell.finish();
 }
 
@@ -209,19 +255,25 @@ function makeMount(d) {
   const mesh=new MeshBuilder('Wall mount'), n=96, ring=makeRing(d,n);
   const r=d.inner,t=d.thickness,hole=d.screwDiameter;
   const radii=[r-2*t,r-t,r,r+t,r+t+hole,r+2*t+hole];
-  const heights=[0,t,Math.max(t+.5,d.cableWidth),d.zFar,d.zNear];
+  const heights=[0,t,Math.max(t+.5,d.cableWidth),d.zFar,d.zNear,d.zNear+d.clearance+.15,d.zNear+d.clearance+.7,d.zNear+d.clearance+1.8];
   if (heights[2]>=d.zFar) throw new Error('Cable exit exceeds post height.');
   const rows=radii.length-1,bands=heights.length-1;
   const cells=new Uint8Array(n*rows*bands);
   const idx=(i,j,k)=>(k*rows+j)*n+(i+n)%n;
   const filled=(i,j,k)=>j>=0 && j<rows && k>=0 && k<bands && cells[idx(i,j,k)];
-  const at=(i,j,k)=>ring(i,radii[j],heights[k],0);
+  // Four split fingers carry a lead-in bevel and a retaining shoulder above the mask.
+  const at=(i,j,k)=>{
+    const bead=j===1 && k===6 ? Math.min(t*.45,d.clearance+.45) : 0;
+    return ring(i,radii[j]+bead,heights[k],0);
+  };
   for (let k=0;k<bands;k++) for(let j=0;j<rows;j++) for(let i=0;i<n;i++) {
     const a=tau*(i+.5)/n;
     const radial=(radii[j]+radii[j+1])/2;
-    const screwCut=j===3 && Math.abs(Math.sin(a))*radial<hole/2;
-    const cableCut=k<2 && Math.sin(a)<0 && Math.abs(Math.cos(a))*radial<d.cableWidth/2;
-    cells[idx(i,j,k)]=!screwCut && !cableCut && (k===0 || j===0 || (k<3 && j===1))?1:0;
+    const screwCut=j===3 && Math.abs(Math.cos(a-d.cableAngle*Math.PI/180))*radial<hole/2;
+    const cableRay=a-d.cableAngle*Math.PI/180;
+    const cableCut=k<2 && Math.cos(cableRay)>0 && Math.abs(Math.sin(cableRay))*radial<d.cableWidth/2;
+    const splitFinger=k>=3 && i%(n/4)<2;
+    cells[idx(i,j,k)]=!screwCut && !cableCut && !splitFinger && (k===0 || j===0 || (k<3 && j===1))?1:0;
   }
   for(let k=0;k<bands;k++) for(let j=0;j<rows;j++) for(let i=0;i<n;i++) {
     if(!filled(i,j,k)) continue;
@@ -254,19 +306,69 @@ function box(name,w,h,low,high) {
   return mesh.finish();
 }
 
+function carrierHardware(d,low) {
+  const {radius,workable}=heatCarrier(d);
+  const top=low+d.heatsinkHeight, roof=d.depth-d.thickness;
+  const outer=d.heatsinkDiameter/2;
+  if(!workable) return [cylinder(d,'Heatsink',outer,low,top)];
+  const n=96, ring=makeRing(d,n), mesh=new MeshBuilder('Heatsink');
+  const rad=[0,radius-1.45,radius+1.45,outer];
+  // Replace a small polar grid patch at each fastener with a circular bored patch.
+  const half=3, period=n/4;
+  for(let j=0;j<3;j++) for(let i=0;i<n;i++) {
+    if(j===1 && (i%period<half || i%period>=period-half)) continue;
+    for(const z of [top,low]) {
+      const corners=[ring(i,rad[j],z,0),ring(i,rad[j+1],z,0),ring(i+1,rad[j+1],z,0),ring(i+1,rad[j],z,0)];
+      mesh.face(...(z===low?corners.reverse():corners));
+    }
+  }
+  loft(mesh,ring,n,[[outer,low,0],[outer,top,0]],false);
+  const spacers=new MeshBuilder('Metal spacers'), screws=new MeshBuilder('M2 fasteners');
+  for(let k=0;k<4;k++) {
+    const index=k*period, angle=tau*k/4, x=radius*Math.cos(angle), y=radius*Math.sin(angle);
+    const boundary=[];
+    for(let i=index-half;i<=index+half;i++) boundary.push([i,rad[2]]);
+    for(let i=index+half;i>=index-half;i--) boundary.push([i,rad[1]]);
+    const bore=(p,z)=>{
+      const [u,v]=ring(p[0],p[1],z,0), a=Math.atan2(v-y,u-x);
+      return [x+Math.cos(a),y+Math.sin(a),z];
+    };
+    for(let j=0;j<boundary.length;j++) {
+      const a=boundary[j],b=boundary[(j+1)%boundary.length];
+      for(const z of [low,top]) {
+        const pts=[bore(a,z),ring(...a,z,0),ring(...b,z,0),bore(b,z)];
+        mesh.face(...(z===low?pts.reverse():pts));
+      }
+      mesh.face(bore(a,low),bore(a,top),bore(b,top),bore(b,low));
+    }
+    const offset=(i,r,z)=>[x+r*Math.cos(tau*i/24),y+r*Math.sin(tau*i/24),z];
+    if(roof>top) loft(spacers,offset,24,[[1.05,top],[1.65,top],[1.65,roof],[1.05,roof]]);
+    loft(screws,offset,24,[[0,low+.35],[.88,low+.35],[.88,d.depth],[1.8,d.depth],
+      [1.8,d.depth+.55],[1.6,d.depth+.75],[0,d.depth+.75]],false);
+  }
+  return [mesh.finish(),...(spacers.indices.length?[spacers.finish()]:[]),screws.finish()];
+}
+
 export function buildGeometry(project={}, target=()=>false) {
   const d=geometryDimensions(project);
   const {mesh:housing,mask}=makeHousing(d,target);
   const mount=makeMount(d),cap=makeCap(d), components=[housing,mount,cap];
-  const back=d.emitterZ+d.substrateThickness;
+  const substrateZ=d.emitterZ+d.ledHeight, back=substrateZ+d.substrateThickness;
   const hardware=[
-    cylinder(d,'LED substrate',d.substrateDiameter/2,d.emitterZ,back),
-    cylinder(d,'Heatsink',d.heatsinkDiameter/2,back,back+d.heatsinkHeight),
+    box('3535 LED',d.ledWidth,d.ledWidth,d.emitterZ,substrateZ),
+    cylinder(d,'LED substrate',d.substrateDiameter/2,substrateZ,back),
+    ...carrierHardware(d,back),
     box('Driver',d.pcbWidth,d.pcbLength,4,4+d.pcbThickness),
     box('ESP32-S3',d.pcbWidth,d.pcbLength,8+d.pcbThickness,8+2*d.pcbThickness),
     cylinder(d,'Center button',d.buttonDiameter/2,d.depth-d.thickness,d.depth+.9),
   ];
   const warnings=[];
+  if(!heatCarrier(d).workable) warnings.push('Sink and button leave insufficient room for M2 mounting holes. Resize before assembly.');
+  if(d.substrateDiameter>=d.heatsinkDiameter) warnings.push('MCPCB extends to or beyond the sink edge.');
+  if(d.ledWidth*Math.SQRT2>d.substrateDiameter) warnings.push('Emitter corners overhang the LED substrate.');
+  if(d.clearance+.45>d.thickness*.45) warnings.push('Wall mount bead engagement is reduced by fit clearance.');
+  if(d.thickness<1.4) warnings.push('Cap catch relief leaves a thin outer rim.');
+
   if(back+d.heatsinkHeight>=d.depth-d.thickness) warnings.push('Heatsink intersects front cap.');
   if(Math.hypot(d.pcbWidth,d.pcbLength)/2 + d.clearance > d.inner-2*d.thickness)
     warnings.push('PCB corners exceed the mounting-post bore.');
