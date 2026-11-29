@@ -39,8 +39,12 @@ export async function releaseAssets(root = ".") {
   return { id: hash.digest("hex").slice(0, 20), entries, files, digests };
 }
 
-export function versionEntry(html, id) {
+export function stampBuild(html, id) {
   const marker = '<meta name="lumaforge-build" content="' + id + '" />';
+  return html.replace(/<\/head>/i, marker + "\n</head>");
+}
+
+export function versionEntry(html, id) {
   const recovery = `<script>
 addEventListener("error", function (event) {
   var script = event.target;
@@ -51,8 +55,8 @@ addEventListener("error", function (event) {
   location.replace(url);
 }, true);
 </script>`;
-  return html
-    .replace(/<\/head>/i, marker + "\n" + recovery + "\n</head>")
+  return stampBuild(html, id)
+    .replace(/<\/head>/i, recovery + "\n</head>")
     .replace(
       /\b(src|href)=(["'])\.\/(src|assets)\//g,
       "$1=$2./releases/" + id + "/$3/",
