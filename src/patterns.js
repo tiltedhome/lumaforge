@@ -185,7 +185,59 @@ function lettering(text, radial) {
     });
   };
 }
-function maskField(asset, threshold) {
+// Prefix sums keep the optional box blur linear in the imported image area.
+function thresholdMask(data, w, h, threshold, blur, minArea) {
+  const mask = new Uint8Array(w * h);
+  const stride = w + 1;
+  const sums = new Uint32Array(stride * (h + 1));
+  for (let y = 0; y < h; y++) {
+    let row = 0;
+    for (let x = 0; x < w; x++) {
+      row += data.charCodeAt(y * w + x);
+      sums[(y + 1) * stride + x + 1] = sums[y * stride + x + 1] + row;
+    }
+  }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const left = Math.max(0, x - blur),
+        right = Math.min(w, x + blur + 1),
+        top = Math.max(0, y - blur),
+        bottom = Math.min(h, y + blur + 1);
+      const sum =
+        sums[bottom * stride + right] -
+        sums[top * stride + right] -
+        sums[bottom * stride + left] +
+        sums[top * stride + left];
+      mask[y * w + x] = Number(
+        sum < threshold * 255 * (right - left) * (bottom - top),
+      );
+    }
+  if (minArea < 2) return mask;
+  const seen = new Uint8Array(mask.length),
+    queue = new Uint32Array(mask.length);
+  for (let seed = 0; seed < mask.length; seed++) {
+    if (!mask[seed] || seen[seed]) continue;
+    let head = 0,
+      tail = 0;
+    function visit(i) {
+      if (mask[i] && !seen[i]) {
+        seen[i] = 1;
+        queue[tail++] = i;
+      }
+    }
+    visit(seed);
+    while (head < tail) {
+      const i = queue[head++];
+      if (i % w) visit(i - 1);
+      if (i % w < w - 1) visit(i + 1);
+      if (i >= w) visit(i - w);
+      if (i + w < mask.length) visit(i + w);
+    }
+    if (tail < minArea) for (let n = 0; n < tail; n++) mask[queue[n]] = 0;
+  }
+  return mask;
+}
+function maskField(asset, threshold, blur, minArea) {
   if (!asset)
     return (x, y) => {
       // Bundled five-point outline in the upper projection sector.
@@ -208,17 +260,14 @@ function maskField(asset, threshold) {
     throw Error("Invalid artwork mask.");
   const data = atob(pixels);
   if (data.length !== w * h) throw Error("Artwork mask size mismatch.");
+  const mask = thresholdMask(data, w, h, threshold, blur, minArea);
   const hw = 0.78 * Math.min(1, w / h),
     hh = 0.78 * Math.min(1, h / w);
   return (x, y) => {
     const col = Math.floor((x / hw + 1) * 0.5 * w),
       row = Math.floor((1 - y / hh) * 0.5 * h);
     return (
-      col >= 0 &&
-      row >= 0 &&
-      col < w &&
-      row < h &&
-      data.charCodeAt(row * w + col) < threshold * 255
+      col >= 0 && row >= 0 && col < w && row < h && mask[row * w + col] === 1
     );
   };
 }
@@ -238,7 +287,12 @@ function makeField(p) {
   const harmonics = Math.round(bound(p.harmonics, 1, 6, 2));
   if (p.id === "text") return lettering(p.text, p.textLayout === "radial");
   if (p.id === "artwork")
-    return maskField(p.artwork, bound(p.threshold, 0, 1, 0.5));
+    return maskField(
+      p.artwork,
+      bound(p.threshold, 0, 1, 0.5),
+      Math.round(bound(p.smoothing, 0, 4, 0)),
+      Math.round(bound(p.minIslandArea, 0, 64, 0)),
+    );
   if (p.id === "equation") {
     const source = String(p.expression)
       .replace(/^\s*(?:r\((?:theta|θ)\)|[xy]\(t\)|y)\s*=\s*/, "")

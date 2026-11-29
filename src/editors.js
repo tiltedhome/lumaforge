@@ -31,6 +31,7 @@ function labeled(parent, text, input, inline = false) {
     inline ? "inline-control" : "field select-label",
   );
   const name = element("span", text);
+  input.setAttribute("aria-label", text);
   label.append(name, input);
   parent.append(label);
   return input;
@@ -241,9 +242,31 @@ function typeControls(parent, p, onError) {
       1,
       0.01,
     );
+    const refine = group(parent, "Refine artwork");
+    const smoothing = slider(
+      refine,
+      "Smoothing radius (px)",
+      p.smoothing ?? 0,
+      0,
+      4,
+      1,
+    );
+    const minArea = slider(
+      refine,
+      "Minimum island area (px²)",
+      p.minIslandArea ?? 0,
+      0,
+      64,
+      1,
+    );
     return () => {
       if (busy) throw Error("The artwork is still decoding.");
-      return { artwork: asset, threshold: threshold() };
+      return {
+        artwork: asset,
+        threshold: threshold(),
+        smoothing: smoothing(),
+        minIslandArea: minArea(),
+      };
     };
   }
   return () => ({});

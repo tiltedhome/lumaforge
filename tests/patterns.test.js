@@ -173,3 +173,28 @@ test("curved text retains both annular lines and rejects missing glyphs", () => 
     true,
   );
 });
+test("artwork smoothing precedes thresholding and simplification removes isolated islands", () => {
+  const bytes = new Uint8Array(25).fill(255);
+  bytes[6] = 0;
+  bytes[18] = bytes[19] = bytes[23] = bytes[24] = 0;
+  const project = {
+    id: "artwork",
+    artwork: {
+      width: 5,
+      height: 5,
+      pixels: btoa(String.fromCharCode(...bytes)),
+    },
+  };
+  const point = (i, j) => [
+    ((2 * (i + 0.5)) / 5 - 1) * 0.78,
+    (1 - (2 * (j + 0.5)) / 5) * 0.78,
+  ];
+  assert.equal(createPattern(project)(...point(1, 1)), true);
+  assert.equal(
+    createPattern({ ...project, smoothing: 1 })(...point(1, 1)),
+    false,
+  );
+  const filtered = createPattern({ ...project, minIslandArea: 3 });
+  assert.equal(filtered(...point(1, 1)), false);
+  assert.equal(filtered(...point(3, 3)), true);
+});
