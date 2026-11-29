@@ -138,3 +138,25 @@ test("SVG row runs preserve up and down orientation and bound expensive exports"
   assert(!svg.includes("M0 4"));
   assert.throws(() => encodePatternSVG(() => false, { resolution: 40000 }));
 });
+
+test("support screening excludes the bed and responds to print direction", () => {
+  const mesh = {
+    name: "Stepped fixture",
+    positions: new Float32Array([
+      0, 0, 0, 0, 2, 0, 2, 0, 0, 0, 0, 2, 0, 2, 2, 2, 0, 2,
+    ]),
+    indices: new Uint32Array([0, 1, 2, 3, 4, 5]),
+  };
+  const back = manufacturingReport(
+    { components: [mesh] },
+    { printOrientation: "back" },
+  ).parts[0];
+  assert.equal(back.support.areaMm2, 2);
+  assert.equal(back.support.bedContactMm2, 2);
+  const front = manufacturingReport(
+    { components: [mesh] },
+    { printOrientation: "front" },
+  ).parts[0];
+  assert.equal(front.support.areaMm2, 0);
+  assert.equal(front.support.bedContactMm2, 0);
+});

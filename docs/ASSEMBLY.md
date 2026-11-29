@@ -40,3 +40,5 @@ The current three printable components are a patterned housing, a removable fron
 | Optics and heat | A large fraction of the surrounding annulus requires high-angle LED flux. Verify the actual LED intensity distribution and wall reflectance, and compare the projected pattern, blur and illuminance on a test wall. Verify heatsink and enclosure temperatures at full continuous output. |
 
 The digital examples support geometry and optical prototyping. A physically qualified, unattended wall fixture requires closing these mechanical and thermal items and testing a complete assembly. No measured load capacity, junction temperature, electrical approval or illuminance specification accompanies these models.
+
+The overhang screen sums triangular surface area with outward normals within 45° of the downward build direction. It excludes surfaces on the part's lowest build plane and reports flat bed contact in that orientation. A slicer must evaluate actual bridges, supports and motion paths. A flat or downward-facing surface can have support under it elsewhere on the part.

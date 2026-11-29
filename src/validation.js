@@ -11,6 +11,40 @@ export function meshDiagnostics(mesh) {
   };
 }
 
+// Downward-facing area steeper than the support threshold, with the build plate
+// excluded. This conservative surface test cannot determine bridge anchor spans.
+export function supportCandidates(mesh, bounds, orientation = "back") {
+  const axis = orientation === "side" ? 0 : 2;
+  const up = orientation === "front" ? -1 : 1;
+  const bed = up === 1 ? bounds.min[axis] : -bounds.max[axis];
+  const p = mesh.positions,
+    indices = mesh.indices;
+  let areaMm2 = 0,
+    bedContactMm2 = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const a = 3 * indices[i],
+      b = 3 * indices[i + 1],
+      c = 3 * indices[i + 2];
+    const ux = p[b] - p[a],
+      uy = p[b + 1] - p[a + 1],
+      uz = p[b + 2] - p[a + 2];
+    const vx = p[c] - p[a],
+      vy = p[c + 1] - p[a + 1],
+      vz = p[c + 2] - p[a + 2];
+    const nx = uy * vz - uz * vy,
+      ny = uz * vx - ux * vz,
+      nz = ux * vy - uy * vx;
+    const projected = -(axis === 0 ? nx : nz) * up;
+    if (projected <= 0) continue;
+    const twiceArea = Math.hypot(nx, ny, nz);
+    if (projected < twiceArea * Math.SQRT1_2) continue;
+    const top = Math.max(up * p[a + axis], up * p[b + axis], up * p[c + axis]);
+    if (top <= bed + 1e-4) bedContactMm2 += projected / 2;
+    else areaMm2 += twiceArea / 2;
+  }
+  return { areaMm2, bedContactMm2 };
+}
+
 export function manufacturingReport(geometry, project = {}) {
   const p = {
     ...GEOMETRY_DEFAULTS,
@@ -18,12 +52,17 @@ export function manufacturingReport(geometry, project = {}) {
     layerHeight: 0.2,
     material: "PETG",
     buildVolume: 220,
+    printOrientation: "back",
     ...project,
   };
   const density = densities[String(p.material).toUpperCase()] ?? 1.24;
   const parts = geometry.components.map((mesh) => {
     const info = meshDiagnostics(mesh);
-    return { ...info, massG: (info.volumeMm3 * density) / 1000 };
+    return {
+      ...info,
+      support: supportCandidates(mesh, info.bounds, p.printOrientation),
+      massG: (info.volumeMm3 * density) / 1000,
+    };
   });
   const volumeCm3 = parts.reduce((n, x) => n + x.volumeMm3 / 1000, 0);
   const triangles = parts.reduce((n, x) => n + x.triangles, 0);
@@ -64,6 +103,24 @@ export function manufacturingReport(geometry, project = {}) {
     p.bridgeWidth >= 2 * p.nozzle ? "pass" : "warn",
     `${p.bridgeWidth} mm requested width · ${geometry.mask?.bridged ?? 0} aperture cells filled for connectivity`,
   );
+  const overhangArea = parts.reduce(
+    (sum, part) => sum + part.support.areaMm2,
+    0,
+  );
+  check(
+    "Overhang screening",
+    overhangArea > 1 ? "warn" : "pass",
+    `${Math.round(overhangArea)} mm² of downward faces at ≥45° from vertical in ${p.printOrientation}-down orientation; inspect bridges and support in a slicer.`,
+  );
+  for (const part of parts) {
+    if (part.support.bedContactMm2 < p.nozzle * p.nozzle) {
+      check(
+        "Bed contact",
+        "warn",
+        `${part.name} has no substantial flat bed contact in this orientation.`,
+      );
+    }
+  }
   const warnings = geometry.stats?.warnings ?? [];
   for (const detail of warnings) check("Assembly clearance", "warn", detail);
   check(
