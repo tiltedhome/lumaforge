@@ -4,6 +4,7 @@ A target mask is a function of wall x and y divided by the outer design radius. 
 
 | Preset | Construction |
 | --- | --- |
+| Radial fan | Eight widening sectors with adjustable opening, flare, sweep and rotation |
 | Harmonic bloom | Curved polar petals with a tangential sweep and secondary harmonic |
 | Aurora rosette | A single closed, rotationally symmetric polar curve |
 | Spirograph | Hypotrochoid with symmetry-dependent inner frequency |
@@ -17,6 +18,20 @@ A target mask is a function of wall x and y divided by the outer design radius. 
 | Stencil lettering | Embedded 5 × 7 glyphs in straight or curved lines |
 | Vector emblem | Built-in symbol or thresholded local artwork |
 | Polar equation | User-authored polar, Cartesian, parametric, or implicit expression |
+
+## Opening design
+
+A fresh studio opens **Radial fan** in a 96 mm round side-exit housing. Saved projects keep their generator and settings. The Harmonic bloom example and the optical benchmark fixtures retain their original parameters.
+
+The initial eight fan axes are at 5.625° plus multiples of 45°. Each window subtends 9° at its inner end and flares to 23.4° at its outer end. Its wall target spans radii 64.8 to 138.96 mm. At intermediate radii the angular width grows linearly. **Aperture width** and **Negative space** adjust the root span, **Density** adjusts the added flare, **Curvature** redistributes flare along the radius, and **Complexity** adds angular sweep. Symmetry sets the number of fans. Narrower apertures, larger emitters and off-axis mechanical obstructions can reduce contrast.
+
+| Verification of the initial round design | Measured target/simulated silhouette IoU |
+| --- | --- |
+| Ideal point, 384 × 384 wall samples | 0.98997 |
+| 1.6 mm emitter, four source samples, 384 × 384 wall | 0.97249 |
+| 1.6 mm emitter, sixteen source samples, 512 × 512 wall | 0.98493 |
+
+The comparisons include missed and stray light, using the 50% visibility threshold with a 167.04 mm wall half-extent. No requested pixels were hidden behind the housing in these fixtures. The physical sidewall has 2,872 open grid cells and needed no filled stencil cells for connectivity. Covering the entire perimeter extinguished the modeled projection; covering the rear changed zero light samples. These are numerical results from the generated mesh. Physical print tolerances, aperture transmission, wall reflectance and source calibration still require a prototype.
 
 ## Writing equations
 

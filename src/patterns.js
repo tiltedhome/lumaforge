@@ -2,6 +2,7 @@ import { compileExpression } from "./expression.js";
 
 export const PRESETS = [
   ["harmonic-bloom", "Harmonic bloom", "Polar geometry"],
+  ["radial-fan", "Radial fan", "Radial geometry"],
   ["rosette", "Aurora rosette", "Radial geometry"],
   ["spirograph", "Spirograph", "Parametric curves"],
   ["orbit", "Orbital resonance", "Celestial geometry"],
@@ -43,6 +44,7 @@ const controlsByPreset = {
     "harmonics",
     "curvature",
   ],
+  "radial-fan": ["symmetry", "density", "complexity", "curvature", "phase"],
   rosette: ["symmetry", "phase", "harmonics", "curvature"],
   spirograph: ["symmetry", "phase"],
   orbit: ["symmetry", "phase", "density"],
@@ -341,6 +343,22 @@ function makeField(p) {
   const rng = randomSequence(p.seed);
   const noise = bound(p.randomness, 0, 1, 0.5);
   const harmonics = Math.round(bound(p.harmonics, 1, 8, 2));
+  if (p.id === "radial-fan") {
+    const rootRadius = 0.45,
+      tipRadius = 0.965;
+    const rootWidth = Math.min(0.68, (0.2 * width) / 0.026);
+    const tipWidth = Math.min(0.9, rootWidth + (0.32 * density) / 0.55);
+    return (x, y) => {
+      const progress =
+        (Math.hypot(x, y) - rootRadius) / (tipRadius - rootRadius);
+      if (progress < 0 || progress > 1) return false;
+      const sweep = 0.028 * (complexity - 3) * progress;
+      const sector = ((Math.atan2(y, x) - phase) * n) / tau - 0.125 - sweep;
+      const angularWidth =
+        rootWidth + (tipWidth - rootWidth) * progress ** curvePower;
+      return Math.abs(sector - Math.round(sector)) <= angularWidth / 2;
+    };
+  }
   if (p.id === "text") return lettering(p.text, p.textLayout === "radial");
   if (p.id === "artwork")
     return maskField(

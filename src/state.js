@@ -20,6 +20,11 @@ export const DEFAULT_PROJECT = {
   layerHeight: 0.2,
   buildVolume: 220,
 };
+// Keep the historical Harmonic bloom project as a reproducible design fixture.
+export function freshProject() {
+  const project = structuredClone(DEFAULT_PROJECT);
+  return { ...project, pattern: { ...project.pattern, id: "radial-fan" } };
+}
 export function parseProject(raw) {
   if (typeof raw !== "string" || raw.length > 2000000)
     throw Error("Project exceeds the 2 MB limit.");
@@ -113,7 +118,7 @@ export async function loadProject() {
   try {
     return parseProject(localStorage.getItem("lumaforge-project"));
   } catch {
-    return structuredClone(DEFAULT_PROJECT);
+    return freshProject();
   }
 }
 export async function saveProject(p) {
