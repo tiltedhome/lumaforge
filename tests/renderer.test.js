@@ -66,3 +66,55 @@ test("hiding a printable component preserves hardware membership and exploded po
   assert.deepEqual(meshesForScene(state), [item]);
   assert.equal(item.transparent, false);
 });
+
+import { initialCamera } from "../src/render-camera.js";
+import {
+  beamExponent,
+  prepareSurfaceLighting,
+  surfaceIrradiance,
+} from "../src/surface-light.js";
+
+test("side inspection projects physical depth vertically and removes foreshortening", () => {
+  const side = initialCamera("side");
+  side.centerZ = 22;
+  const camera = cameraTransform(side, 400, 300, 75);
+  const back = toScreen(camera, [0, -48, 0]);
+  const front = toScreen(camera, [0, -48, 44]);
+  assert.ok(Math.abs(back[0] - front[0]) < 1e-10);
+  assert.ok(Math.abs(back[1] - front[1] - 88) < 1e-10);
+  assert.deepEqual(toScreen(camera, [0, 0, 22]).slice(0, 2), [200, 150]);
+  assert.equal(side.label, "Side");
+});
+
+test("inner facets receive direct-source visibility only along unblocked rays", () => {
+  const quad = (x0, x1, z) => ({
+    positions: Float32Array.from([x0, -4, z, x1, -4, z, x1, 4, z, x0, 4, z]),
+    indices: Uint32Array.from([0, 1, 2, 0, 2, 3]),
+  });
+  const receiver = quad(-8, 8, 0),
+    shield = quad(1, 8, 10),
+    behind = quad(-9, 9, 22);
+  const scene = {
+    source: [0, 0, 20],
+    components: [receiver],
+    hardware: [shield, behind],
+  };
+  prepareSurfaceLighting(scene);
+  assert.deepEqual([...receiver.sourceVisibility], [255, 0, 0, 255]);
+  assert.deepEqual([...shield.sourceVisibility], [255, 255, 255, 255]);
+  assert.deepEqual([...behind.sourceVisibility], [0, 0, 0, 0]);
+  assert.ok(
+    Math.abs(
+      surfaceIrradiance(
+        [20, 0, 0],
+        [0, 0, 1],
+        scene.source,
+        beamExponent(120),
+      ) - 0.25,
+    ) < 1e-10,
+  );
+  assert.equal(
+    surfaceIrradiance([20, 0, 0], [0, 0, -1], scene.source, beamExponent(120)),
+    0,
+  );
+});

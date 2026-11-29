@@ -1,14 +1,18 @@
-import { coat, meshesForScene } from "./render-materials.js";
+import { beamExponent } from "./surface-light.js";
+import { coat, lightColor, meshesForScene } from "./render-materials.js";
 
 const vertex = `#version 300 es
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 normal;
+layout(location=2) in float visibility;
+out float incidentVisibility;
 uniform mat4 camera;
 uniform float offsetZ;
 out vec3 p,n,edge;
 void main(){
   p=position+vec3(0.,0.,offsetZ);
   n=normal;
+  incidentVisibility=visibility;
   edge=vec3(gl_VertexID%3==0,gl_VertexID%3==1,gl_VertexID%3==2);
   gl_Position=camera*vec4(p,1.);
 }`;
@@ -16,8 +20,10 @@ void main(){
 const fragment = `#version 300 es
 precision highp float;
 in vec3 p,n,edge;
+in float incidentVisibility;
 uniform sampler2D beam;
-uniform vec3 wall,light,surface,eye;
+uniform vec3 wall,light,surface,eye,source,emitted;
+uniform float sourceGain,exponent;
 uniform float extent,gain,ambient,exposure,radius,shape,buttonRadius;
 uniform float isWall,model,wire,section,alpha,button,cap,fast;
 out vec4 result;
@@ -62,9 +68,8 @@ void main(){
     float footprint=max(length(dFdx(p.xy)),length(dFdy(p.xy)));
     N=normalize(mix(N,vec3(0.,0.,1.),smoothstep(.18,.8,footprint)*.94));
   }
-  vec3 key=normalize(vec3(-1.1*radius-p.x,1.35*radius-p.y,1.28*radius));
-  vec3 bounce=normalize(vec3(.5,-.28,-.81));
-  float lambert=max(dot(N,key),0.),back=max(dot(N,bounce),0.);
+  vec3 key=normalize(vec3(-1.18*radius-p.x,-1.32*radius-p.y,1.46*radius));
+  float lambert=max(dot(N,key),0.);
   float spec=pow(max(dot(normalize(eye+key),N),0.),12.);
   float studio=clamp(.55+.38*(-p.x+p.y)/radius,0.,1.);
   float ringLight=pow(abs(dot(normalize(p.xy+vec2(.001)),vec2(-.71,.704))),5.);
@@ -76,7 +81,18 @@ void main(){
   float rough=(hash(floor(p.xy*7.)+p.z)-.5)*.016;
   vec3 rgb=surface*(.24+.78*lambert+.15*sqrt(ambient)+studio*.18)+vec3(spec*.11+fine*.35+side+rough*.35);
   rgb+=vec3(.048,.043,.034)*ringLight*abs(N.z);
-  rgb+=vec3(.095,.064,.037)*back*min(gain*250.,1.)+fresnel*.034;
+  rgb+=fresnel*.034;
+  if (sourceGain>0. && incidentVisibility>0.){
+    vec3 toLED=source-p;
+    float d2=max(dot(toLED,toLED),.0001);
+    vec3 L=toLED*inversesqrt(d2);
+    float irradiance=sourceGain*incidentVisibility*pow(max(L.z,0.),exponent)*max(dot(N,L),0.)*source.z*source.z/d2;
+    // Reflectance and a shared tone curve turn incident power into display RGB.
+    float albedo=max(surface.r,max(surface.g,surface.b));
+    vec3 reflected=emitted*sqrt(surface/max(.0001,albedo));
+    float intensity=1.-exp(-29.*sqrt(max(0.,irradiance*albedo/.255)));
+    rgb=mix(rgb,mix(reflected,sqrt(reflected),intensity*intensity*.85),intensity);
+  }
   if(button>.5 && N.z>.9){
     // High-contrast on/off marking on the physical push-button face.
     vec2 q=p.xy/buttonRadius;
@@ -172,6 +188,10 @@ export function webglBackend(gl) {
       "buttonRadius",
       "fast",
       "cap",
+      "source",
+      "sourceGain",
+      "exponent",
+      "emitted",
     ].map((key) => [key, gl.getUniformLocation(program, key)]),
   );
   const buffers = new Map();
@@ -180,7 +200,7 @@ export function webglBackend(gl) {
     peak = 1;
   const texture = gl.createTexture(),
     backdropKey = {};
-  function upload(key, data, indices = null) {
+  function upload(key, data, indices = null, visibility = null) {
     const vao = gl.createVertexArray(),
       vbo = gl.createBuffer();
     gl.bindVertexArray(vao);
@@ -197,7 +217,16 @@ export function webglBackend(gl) {
       gl.enableVertexAttribArray(1);
       gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
     }
+    let lightBuffer = null;
+    if (visibility) {
+      lightBuffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, lightBuffer);
+      gl.bufferData(gl.ARRAY_BUFFER, visibility, gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(2);
+      gl.vertexAttribPointer(2, 1, gl.UNSIGNED_BYTE, true, 0, 0);
+    }
     buffers.set(key, {
+      lightBuffer,
       vao,
       vbo,
       ebo,
@@ -205,7 +234,8 @@ export function webglBackend(gl) {
     });
   }
   function release(key) {
-    const { vao, vbo, ebo } = buffers.get(key);
+    const { vao, vbo, ebo, lightBuffer } = buffers.get(key);
+    if (lightBuffer) gl.deleteBuffer(lightBuffer);
     if (ebo) gl.deleteBuffer(ebo);
     gl.deleteVertexArray(vao);
     gl.deleteBuffer(vbo);
@@ -273,6 +303,8 @@ export function webglBackend(gl) {
     gl.uniform3fv(uniform.wall, palette.wall);
     gl.uniform3fv(uniform.light, palette.light);
     gl.uniform3fv(uniform.eye, camera.normal);
+    gl.uniform3fv(uniform.source, geometry?.source || [0, 0, 32]);
+    gl.uniform3fv(uniform.emitted, lightColor(project.temperature));
     gl.uniformMatrix4fv(uniform.camera, false, camera.matrix);
     const params = {
       extent: illumination?.extent || 160,
@@ -285,6 +317,11 @@ export function webglBackend(gl) {
       alpha: 1,
       button: 0,
       cap: 0,
+      sourceGain:
+        project.led !== false && !model
+          ? (project.brightness ?? 1) * (project.exposure ?? 1)
+          : 0,
+      exponent: beamExponent(project.beamAngle),
       fast: Number(!!state.interacting),
       offsetZ: 0,
       buttonRadius: (project.buttonDiameter || 14) / 2,
@@ -319,7 +356,13 @@ export function webglBackend(gl) {
       const key = wired ? item.mesh.indices : item.mesh;
       if (!buffers.has(key)) {
         if (wired) upload(key, expand(item.mesh));
-        else upload(key, item.mesh.positions, item.mesh.indices);
+        else
+          upload(
+            key,
+            item.mesh.positions,
+            item.mesh.indices,
+            item.mesh.sourceVisibility,
+          );
       }
       if (item.transparent || (model && settings.section))
         gl.disable(gl.CULL_FACE);

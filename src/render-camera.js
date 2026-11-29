@@ -1,5 +1,18 @@
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
+export function initialCamera(name = "perspective") {
+  const front = name === "front",
+    side = name === "side";
+  return {
+    yaw: front || side ? 0 : -0.41,
+    pitch: front ? 0 : side ? -Math.PI / 2 : -0.86,
+    zoom: front || side ? 1 : 1.1,
+    pan: [0, 0, 0],
+    perspective: !front && !side,
+    label: front ? "Front" : side ? "Side" : "Perspective",
+  };
+}
+
 export function cameraTransform(state, width, height, radius) {
   const { yaw, pitch, pan, zoom, perspective } = state;
   const right = [Math.cos(yaw), 0, -Math.sin(yaw)];
@@ -13,7 +26,7 @@ export function cameraTransform(state, width, height, radius) {
     Math.cos(pitch),
     -Math.cos(yaw) * Math.sin(pitch),
   ];
-  const origin = [pan[0], pan[1], state.centerZ || 0];
+  const origin = [pan[0], pan[1], (state.centerZ || 0) + (pan[2] || 0)];
   const scale = (Math.min(width, height) * zoom) / (2 * radius);
   const perspectiveFactor = perspective ? 1 / (radius * 5) : 0;
   const rows = [

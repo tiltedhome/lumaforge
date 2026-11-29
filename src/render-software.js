@@ -1,4 +1,5 @@
-import { coat, meshesForScene } from "./render-materials.js";
+import { beamExponent, surfaceIrradiance } from "./surface-light.js";
+import { coat, lightColor, meshesForScene } from "./render-materials.js";
 
 function clampByte(x) {
   return Math.max(0, Math.min(255, x * 255));
@@ -11,6 +12,15 @@ function shadeWall(pixels, camera, state) {
   const data = illumination?.data || illumination?.irradiance;
   const palette = coat(project),
     radius = (project.diameter || 96) / 2;
+  if (view === "model" && Math.abs(normal[2]) < 1e-6) {
+    for (let i = 0; i < pixels.length; i += 4) {
+      pixels[i] = 26;
+      pixels[i + 1] = 27;
+      pixels[i + 2] = 25;
+      pixels[i + 3] = 255;
+    }
+    return;
+  }
   const light = palette.light,
     highlight = light.map(Math.sqrt),
     wall = palette.wall.map(
@@ -97,6 +107,14 @@ function rasterMesh(item, camera, state, pixels, zBuffer) {
       height / 2 - ((x * up[0] + y * up[1] + z * up[2]) * scale) / w;
     projected[i + 2] = depth / w;
   }
+  const lit =
+    state.view === "projection" &&
+    state.project.led !== false &&
+    !!mesh.sourceVisibility;
+  const source = state.geometry.source,
+    exponent = beamExponent(state.project.beamAngle);
+  const gain = (state.project.brightness ?? 1) * (state.project.exposure ?? 1);
+  const emitted = lightColor(state.project.temperature);
   const wire = state.view === "model" && state.settings.wireframe;
   const section = state.view === "model" && state.settings.section;
   for (let t = 0; t < indices.length; t += 3) {
@@ -132,9 +150,9 @@ function rasterMesh(item, camera, state, pixels, zBuffer) {
         : state.project.diameter) || 96) / 2;
     const centerX = (positions[a] + positions[b] + positions[c]) / 3,
       centerY = (positions[a + 1] + positions[b + 1] + positions[c + 1]) / 3;
-    const keyX = -1.1 * radius - centerX,
-      keyY = 1.35 * radius - centerY,
-      keyZ = 1.28 * radius;
+    const keyX = -1.18 * radius - centerX,
+      keyY = -1.32 * radius - centerY,
+      keyZ = 1.46 * radius;
     const keyLength = Math.hypot(keyX, keyY, keyZ);
     const blend =
       mesh.name === "Front cap" && nz * inv > 0.64
@@ -168,7 +186,41 @@ function rasterMesh(item, camera, state, pixels, zBuffer) {
       0.78 * diffuse +
       0.15 * Math.sqrt(state.project.ambient ?? 0.25) +
       studio * 0.18;
-    const faceColor = color.map((v) => clampByte(v * shade + specular));
+    let incident = 0;
+    if (lit) {
+      const visibility =
+        (mesh.sourceVisibility[indices[t]] +
+          mesh.sourceVisibility[indices[t + 1]] +
+          mesh.sourceVisibility[indices[t + 2]]) /
+        765;
+      if (visibility > 0)
+        incident =
+          gain *
+          visibility *
+          surfaceIrradiance(
+            [
+              centerX,
+              centerY,
+              (positions[a + 2] + positions[b + 2] + positions[c + 2]) / 3,
+            ],
+            [nx * inv, ny * inv, nz * inv],
+            source,
+            exponent,
+          );
+    }
+    const albedo = Math.max(...color);
+    const intensity =
+      incident > 0
+        ? 1 - Math.exp(-29 * Math.sqrt((incident * albedo) / 0.255))
+        : 0;
+    const faceColor = color.map((v, i) => {
+      const base = v * shade + specular;
+      if (!intensity) return clampByte(base);
+      const tint = emitted[i] * Math.sqrt(v / Math.max(0.0001, albedo));
+      const high = intensity * intensity * 0.85;
+      const lit = tint * (1 - high) + Math.sqrt(tint) * high;
+      return clampByte(base * (1 - intensity) + lit * intensity);
+    });
     const edgeLimit = wire
       ? (Math.max(Math.hypot(bx - ax, by - ay), Math.hypot(cx - ax, cy - ay)) *
           0.5) /

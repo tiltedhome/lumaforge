@@ -131,3 +131,96 @@ test("default assembled projection survives GPU context loss and restoration", a
   await expect(canvas).toHaveAttribute("data-renderer", "webgl2");
   await expect(page.locator("canvas")).toHaveCount(1);
 });
+
+test("only a visible LED path changes the radiance of an interior surface", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop-chromium",
+    "The controlled shader fixture checks both viewport backends.",
+  );
+  await page.route("**/light-fixture*", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<body style="margin:0"><canvas style="width:320px;height:320px;display:block"></canvas></body>',
+    }),
+  );
+  for (const mode of ["webgl2", "software"]) {
+    await page.goto("light-fixture?renderer=" + mode);
+    const readings = await page.evaluate(async () => {
+      const { createRenderer } = await import("./src/renderer.js");
+      const { prepareSurfaceLighting } = await import("./src/surface-light.js");
+      const quad = (name, a, b, halfHeight, z) => ({
+        name,
+        positions: Float32Array.from([
+          a,
+          -halfHeight,
+          z,
+          b,
+          -halfHeight,
+          z,
+          b,
+          halfHeight,
+          z,
+          a,
+          halfHeight,
+          z,
+        ]),
+        indices: Uint32Array.from([0, 1, 2, 0, 2, 3]),
+      });
+      const geometry = {
+        source: [0, 0, 20],
+        components: [
+          quad("Left receiver", -16, -8, 3, 6),
+          quad("Right receiver", 8, 16, 3, 6),
+        ],
+        hardware: [quad("Opaque shield", 3.8, 8.2, 1.8, 13)],
+      };
+      prepareSurfaceLighting(geometry);
+      const r = createRenderer(document.querySelector("canvas"));
+      r.setCamera("front");
+      r.update({
+        geometry,
+        illumination: {
+          width: 1,
+          height: 1,
+          data: new Float32Array(1),
+          extent: 20,
+          peak: 0,
+        },
+        project: { led: true },
+      });
+      async function sample() {
+        const img = new Image();
+        img.src = r.snapshot();
+        await img.decode();
+        const copy = document.createElement("canvas");
+        copy.width = 320;
+        copy.height = 320;
+        const ctx = copy.getContext("2d");
+        ctx.drawImage(img, 0, 0, 320, 320);
+        const read = (x) =>
+          ctx.getImageData(
+            Math.round(160 + (160 * x) / (20 * 1.045)),
+            160,
+            1,
+            1,
+          ).data[0];
+        return [read(-12), read(12)];
+      }
+      const on = await sample();
+      r.update({ project: { led: false } });
+      const off = await sample();
+      const result = {
+        backend: r.metrics.backend,
+        open: on[0] - off[0],
+        shielded: on[1] - off[1],
+      };
+      r.dispose();
+      return result;
+    });
+    expect(readings.backend).toBe(mode);
+    expect(readings.open).toBeGreaterThan(100);
+    expect(readings.shielded).toBeLessThanOrEqual(1);
+  }
+});

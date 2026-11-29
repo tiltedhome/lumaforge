@@ -1,16 +1,13 @@
-import { cameraTransform, toScreen, wallAtScreen } from "./render-camera.js";
+import {
+  initialCamera,
+  cameraTransform,
+  toScreen,
+  wallAtScreen,
+} from "./render-camera.js";
 import { softwareBackend } from "./render-software.js";
 import { webglBackend } from "./render-webgl.js";
 
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
-const initialCamera = () => ({
-  yaw: -0.145,
-  pitch: 0.19,
-  zoom: 1,
-  pan: [0, 0],
-  perspective: true,
-});
-
 /**
  * Paints the canonical model and a world-registered forward irradiance map.
  * @param {HTMLCanvasElement} canvas
@@ -125,6 +122,18 @@ export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
       (state.project.shape === "square"
         ? state.project.width
         : state.project.diameter) || 96;
+    if (
+      state.view === "model" &&
+      pose.label === "Side" &&
+      !state.settings.exploded
+    ) {
+      const rect = canvas.getBoundingClientRect();
+      return Math.max(
+        (state.project.depth || 44) * 0.78,
+        (radius * 0.64 * Math.min(rect.width, rect.height)) /
+          Math.max(1, rect.width),
+      );
+    }
     if (state.view === "model")
       return radius * (state.settings.exploded ? 0.95 : 0.8);
     return (
@@ -192,7 +201,7 @@ export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
     if (!moving) quality = 0.83;
     moving = true;
     clearTimeout(settleTimer);
-    const descriptor = pose.perspective ? "Perspective" : "Front";
+    const descriptor = pose.label;
     if (descriptor !== lastCameraNotification) {
       onCameraChange?.(descriptor);
       lastCameraNotification = descriptor;
@@ -204,10 +213,9 @@ export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
       c = cameraTransform(pose, r.width, r.height, sceneRadius());
     if (state.view === "model") {
       // Translate in screen axes for edge-on and rear inspection.
-      pose.pan = [
-        pose.pan[0] - (dx * c.right[0]) / c.scale + (dy * c.up[0]) / c.scale,
-        pose.pan[1] + (dy * c.up[1]) / c.scale,
-      ];
+      pose.pan = [0, 1, 2].map(
+        (i) => (pose.pan[i] || 0) + (-dx * c.right[i] + dy * c.up[i]) / c.scale,
+      );
       return;
     }
     const a = wallAtScreen(c, r.width / 2, r.height / 2);
@@ -222,6 +230,7 @@ export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
     const limit = state.view === "model" ? 1.46 : 1.12;
     pose.pitch = clamp(pose.pitch + dy * 0.007, -limit, limit);
     pose.perspective = true;
+    pose.label = "Perspective";
   }
   function zoom(factor) {
     pose.zoom = clamp(pose.zoom * factor, 0.42, 5);
@@ -365,8 +374,11 @@ export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
         patch.view?.toLowerCase() === "projection" &&
         state.view === "model" &&
         (Math.abs(pose.yaw) > 1.19 || Math.abs(pose.pitch) > 1.12)
-      )
+      ) {
         pose = initialCamera();
+        onCameraChange?.(pose.label);
+        lastCameraNotification = pose.label;
+      }
       state = {
         ...state,
         ...patch,
@@ -384,12 +396,7 @@ export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
       interaction();
     },
     setCamera(name) {
-      pose = initialCamera();
-      if (String(name).toLowerCase() === "front") {
-        pose.pitch = 0;
-        pose.yaw = 0;
-        pose.perspective = false;
-      }
+      pose = initialCamera(String(name).toLowerCase());
       interaction();
     },
     zoom,

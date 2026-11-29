@@ -1,3 +1,4 @@
+import { prepareSurfaceLighting } from "./surface-light.js";
 import { buildGeometry, geometryDimensions } from "./geometry.js";
 import { createPattern } from "./patterns.js";
 import { renderProjection, analyzeProjection } from "./optics.js";
@@ -26,6 +27,7 @@ function designFor(project) {
   const field = createPattern(pattern);
   const target = (x, y) => field(x / dims.wallRadius, y / dims.wallRadius);
   const geometry = buildGeometry(project, target);
+  prepareSurfaceLighting(geometry);
   const report = manufacturingReport(geometry, project);
   const extent = dims.wallRadius * (dims.shape === "square" ? 1.48 : 1.16);
 
