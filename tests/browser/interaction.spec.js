@@ -153,4 +153,14 @@ test("software-rendered optical and model image baselines", async ({
   await waitForModel(page);
   await page.getByLabel("Cross-section", { exact: true }).check();
   await baseline("square-section");
+  await page.getByLabel("Cross-section", { exact: true }).uncheck();
+  await page
+    .locator("#controls-tabs")
+    .getByRole("button", { name: "Light", exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Inspect sidewall", exact: true })
+    .click();
+  await expect(page.locator("#caption")).toHaveText(/SIDE/);
+  await baseline("square-sidewall");
 });
