@@ -11,7 +11,11 @@ const initialCamera = () => ({
   perspective: true,
 });
 
-/** Paints the canonical model and a world-registered forward irradiance map. */
+/**
+ * Paints the canonical model and a world-registered forward irradiance map.
+ * @param {HTMLCanvasElement} canvas
+ * @param {{onToggle?:()=>void,onCameraChange?:(name:string)=>void}} callbacks
+ */
 export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
   let state = {
     geometry: null,
@@ -397,7 +401,7 @@ export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
       return output.toDataURL("image/png");
     },
     get metrics() {
-      return { backend: canvas.dataset.renderer, lastFrameMs: lastMeasured };
+      return { backend: canvas.dataset.renderer, cpuSubmitMs: lastMeasured };
     },
     dispose() {
       disposed = true;
