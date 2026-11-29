@@ -45,7 +45,7 @@
               >Grayscale sleeve editor<b data-icon="chevron"></b
             ></a>
           </div>
-          <h1 id="project-name">Harmonic bloom</h1>
+          <h1 id="project-name">Radial fan</h1>
         </div>
         <div class="project-actions">
           <span class="saved" id="saved"><i></i>Saved locally</span>
@@ -80,7 +80,8 @@
                 aria-label="Side-by-side printable model inspection"
               ></canvas>
               <div id="stage-badges">
-                <span id="live"><i></i>LIVE PREVIEW</span
+                <span id="live"
+                  ><i></i><span id="exit-mode">SIDEWALL EXIT</span></span
                 ><button id="quality">
                   Real-time <b data-icon="down"></b>
                 </button>
@@ -124,10 +125,17 @@
               <div id="manufacturing" hidden></div>
               <p id="stage-error" role="alert" hidden></p>
             </div>
+            <div id="legacy-exit" hidden>
+              <span>This design has rear-facing openings.</span>
+              <button id="convert-rear">Use sidewall openings</button>
+            </div>
             <div class="viewport-footer">
               <button id="led"><i></i>LED on</button
               ><span class="footer-divider"></span
-              ><span id="light-info">2700 K</span><span class="spacer"></span
+              ><button id="light-path" aria-haspopup="dialog" disabled>
+                Light path <b data-icon="chevron"></b>
+              </button>
+              <span id="light-info">2700 K</span><span class="spacer"></span
               ><b data-icon="ruler"></b><span id="dimension">Ø 96 × 44 mm</span
               ><button id="adjust" aria-label="Adjust design in the inspector">
                 <b data-icon="sliders"></b>Adjust

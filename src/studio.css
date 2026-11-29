@@ -1503,3 +1503,37 @@ summary {
     width: 10px;
   }
 }
+
+#light-path {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-height: 38px;
+  color: var(--ink);
+  font: 600 12px sans-serif;
+  white-space: nowrap;
+}
+#light-path svg {
+  width: 13px;
+  height: 13px;
+}
+#legacy-exit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--goldbg);
+  font-size: 12px;
+}
+#convert-rear {
+  min-height: 40px;
+  color: var(--gold);
+  font-weight: 650;
+}
+@media (max-width: 640px) {
+  .viewport-footer:has(#light-path:not([hidden])) #light-info {
+    display: none;
+  }
+}

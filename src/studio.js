@@ -4,7 +4,7 @@ import { geometryDimensions } from "./geometry.js";
 import { lightColor } from "./render-materials.js";
 import { createRenderer } from "./renderer.js";
 import {
-  DEFAULT_PROJECT,
+  freshProject,
   loadProject,
   saveProject,
   parseProject,
@@ -18,6 +18,7 @@ import {
   encodePatternSVG,
 } from "./exports.js";
 import { renderPatternEditor } from "./editors.js";
+import { renderPathInspector } from "./path-inspector.js";
 import { renderOpticalMap } from "./optical-map.js";
 import {
   showReachPanel,
@@ -39,7 +40,10 @@ function btn(label, fn, cls = "toolbtn") {
   b.onclick = fn;
   return b;
 }
-let project = await loadProject(),
+const entry = new URLSearchParams(location.search);
+const example = entry.get("example") === "radial-fan";
+let inspectOnLoad = entry.get("inspect") === "path";
+let project = example ? freshProject() : await loadProject(),
   view = "Projection",
   section = "Pattern",
   precision = false,
@@ -70,7 +74,7 @@ function openCoupon() {
 const past = [],
   future = [];
 const views = ["Projection", "Pattern", "Model", "Manufacturing"];
-const featured = ["harmonic-bloom", "orbit", "flower", "waves"];
+const featured = ["radial-fan", "harmonic-bloom", "orbit", "flower"];
 const preset = (id) => PRESETS.find((x) => x.id === id) || PRESETS[0];
 const renderer = createRenderer($("#scene"), {
   onToggle: () => toggleLED(),
@@ -91,6 +95,7 @@ function notify(message) {
   toastTimer = setTimeout(() => ($("#toast").textContent = ""), 4200);
 }
 function save() {
+  if (example) return;
   const seq = ++pendingSave;
   $("#saved").innerHTML = "<i></i>Saving…";
   saveProject(project)
@@ -141,6 +146,7 @@ function update(
 function schedule(immediate = false) {
   dirty = true;
   generationError = "";
+  $("#light-path").disabled = true;
   $("#stage-error").hidden = true;
   $("#stage").classList.add("loading");
   revision++;
@@ -171,6 +177,10 @@ function schedule(immediate = false) {
           refreshReach?.();
           if (view === "Manufacturing") diagnostics();
           updateHeader();
+          if (inspectOnLoad && !dirty) {
+            inspectOnLoad = false;
+            openLightPath();
+          }
         };
         worker.onerror = (e) => {
           generationError = "Generation failed. Change a parameter to retry.";
@@ -266,7 +276,24 @@ function targetPreview() {
   };
   targetWorker.postMessage({ pattern: project.pattern, width, height, id });
 }
+function updateExitMode() {
+  if (view !== "Projection") return;
+  const side = project.lightExit === "side";
+  $("#live").replaceChildren(
+    el("i"),
+    el("span", "", side ? "SIDEWALL EXIT" : "REAR EXIT"),
+  );
+  $("#live").lastChild.id = "exit-mode";
+  $("#legacy-exit").hidden = side;
+  $("#light-path").disabled = dirty || !currentGeometry() || !!generationError;
+}
+function openLightPath() {
+  if (dirty || !currentGeometry() || generationError) return;
+  const body = modal("Light path");
+  renderPathInspector(body, result, project);
+}
 function updateHeader() {
+  updateExitMode();
   $("#project-name").textContent = preset(project.pattern.id).name;
   $("#undo").disabled = !past.length;
   $("#redo").disabled = !future.length;
@@ -292,6 +319,9 @@ function chooseView(name) {
   view = name;
   if (view === "Projection" && cameraName === "Side")
     renderer.setCamera("perspective");
+  $("#light-path").hidden = view !== "Projection";
+  $("#legacy-exit").hidden =
+    view !== "Projection" || project.lightExit !== "rear";
   $("#compare").hidden = view !== "Projection";
   $("#compare-scene").hidden = !comparing || view !== "Projection";
   $("#stage").classList.toggle("split", comparing && view === "Projection");
@@ -318,6 +348,7 @@ function chooseView(name) {
       Pattern: "TARGET MASK",
       Model: "PRINTABLE MESH",
     }[view] || "");
+  updateExitMode();
   $("#caption").textContent =
     view === "Pattern"
       ? "WALL COORDINATES"
@@ -1062,6 +1093,22 @@ function projectDialog() {
     ),
   );
   b.append(reliefLink("dialog-action release-link"));
+  if (example) {
+    b.append(
+      el(
+        "p",
+        "note",
+        "This example is temporary. Download its project file to keep your changes.",
+      ),
+    );
+    const back = el(
+      "a",
+      "dialog-action release-link",
+      "Return to saved studio",
+    );
+    back.href = "./";
+    b.append(back);
+  }
   action(b, "Download project", "JSON", jsonExport);
   action(b, "Open project", "JSON", () =>
     filePick(".json", async (f) => {
@@ -1072,7 +1119,7 @@ function projectDialog() {
     }),
   );
   action(b, "New design", "Default settings", () => {
-    replaceProject(structuredClone(DEFAULT_PROJECT));
+    replaceProject(freshProject());
     $("#dialog").close();
   });
   action(b, "Find a setting", "Search inspector", settingsSearch);
@@ -1141,6 +1188,14 @@ for (const v of views) {
   b.insertAdjacentHTML("afterbegin", icon(v.toLowerCase()));
   $("#views").append(b);
 }
+$("#light-path").onclick = openLightPath;
+$("#convert-rear").onclick = () => {
+  update({ lightExit: "side" });
+  if (project.lightExit === "side") {
+    $("#scene").focus({ preventScroll: true });
+    notify("Sidewall openings selected. Undo restores the rear design.");
+  }
+};
 $("#led").onclick = toggleLED;
 $("#undo").onclick = () => historyMove(past, future);
 $("#redo").onclick = () => historyMove(future, past);
@@ -1175,8 +1230,6 @@ $("#orbit").onclick = () => {
 };
 $("#reset").onclick = () => {
   renderer.reset();
-  renderer.setCamera("front");
-  $("#caption").textContent = "FRONT VIEW";
 };
 $("#fullscreen").onclick = async () => {
   const stage = $("#stage");
@@ -1222,6 +1275,7 @@ mobileSheet.addEventListener("click", (e) => {
     mobileSheet.close();
 });
 icons();
+if (example) $("#saved").textContent = "Temporary example";
 cards();
 updateHeader();
 chooseView("Projection");
