@@ -32,13 +32,17 @@ The current three printable components are a patterned housing, a removable fron
 
 | Interface | What must be established on a prototype |
 | --- | --- |
-| Wall flange and mounting post | Choose anchors, fastener head profile and driver access. The housing locates on the post. Prototype a positive lock and test pull-off and torque before hanging it. |
-| Front cap | The lip registers the cap. Its clearance fit and layer orientation determine retention. Provide a verified removable retention method for the actual material and servicing arrangement. |
-| Emitter and heatsink | Central collar and envelope reserve space. The LED substrate, thermal interface, heatsink fasteners, source height and continuous heat flow need a real engineered carrier. The optical solver assumes an accurately centered, wall-facing emitting plane. |
+| Wall flange and mounting post | Choose anchors, fastener head profile and driver access. The housing locks on the four split post fingers. Test the engagement, pull-off force, flex life and torsional capacity before hanging it. |
+| Front cap | Four rim tabs locate in a circumferential catch. Check engagement, removal force and repeated flex in the actual material and print orientation. |
+| Emitter and heatsink | Four M2 slots locate the heatsink on spacers behind the cap. Machine the carrier, verify screw length, and select an MCPCB attachment and thermal interface that preserve the modeled source position. The optical solver assumes an accurately centered, wall-facing emitting plane. |
 | Driver and controller | The default two 10 × 15 × 1.6 mm PCB envelopes represent custom compact modules. Many assembled development boards exceed them. Add bosses and insulation suited to the purchased module, including connector, components, antenna keep-out and wiring. |
 | Button and cable | The cap provides an actuator opening and the post has a cable exit. Switch travel, latch retention, USB-C connector support and strain relief require hardware-specific implementation. |
 | Optics and heat | A large fraction of the surrounding annulus requires high-angle LED flux. Verify the actual LED intensity distribution and wall reflectance, and compare the projected pattern, blur and illuminance on a test wall. Verify heatsink and enclosure temperatures at full continuous output. |
 
+[Mechanical dimensions, bolt circles, snap details and spacer stack](MECHANICAL.md)
+
 The digital examples support geometry and optical prototyping. A physically qualified, unattended wall fixture requires closing these mechanical and thermal items and testing a complete assembly. No measured load capacity, junction temperature, electrical approval or illuminance specification accompanies these models.
 
 The overhang screen sums triangular surface area with outward normals within 45° of the downward build direction. It excludes surfaces on the part's lowest build plane and reports flat bed contact in that orientation. A slicer must evaluate actual bridges, supports and motion paths. A flat or downward-facing surface can have support under it elsewhere on the part.
+
+The offline regression suite independently audits triangles of each shipped example for crossings and coplanar area overlap with a 0.00001 mm geometric screening tolerance. It validates individual solids in their canonical pose. Inter-part contacts, elastic snap behavior, threads, slicer toolpaths and physical durability require separate verification.

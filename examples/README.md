@@ -10,3 +10,5 @@ Open either project JSON in LumaForge to inspect geometry, change settings and r
 Run `node scripts/examples.js` from the repository root to reproduce both projects and all six files. Run `node tests/exports.test.js` for node assertions and independent Python standard-library re-import of the representative round and square export fixtures. The tests compare every triangle against the canonical indexed coordinates, check edge winding by coordinate, and verify 3MF units, object references, GLB framing, meter scaling and assembly ZIP CRCs.
 
 [Assembly and prototype qualification](../docs/ASSEMBLY.md)
+
+The shipped parts are also compared byte-for-byte with a new export in `node tests/surface-audit.test.js`. The same test performs a bounding-volume hierarchy triangle audit of each solid for crossing faces and coplanar area overlap at a 0.00001 mm screening tolerance.

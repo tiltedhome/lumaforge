@@ -10,6 +10,8 @@
   "emitterZ": 32,
   "buttonDiameter": 14,
   "clearance": 0.3,
+  "ledWidth": 3.5,
+  "ledHeight": 0.7,
   "substrateDiameter": 16,
   "substrateThickness": 1.6,
   "heatsinkDiameter": 23,
@@ -20,6 +22,7 @@
   "mountDiameter": 28,
   "screwDiameter": 3.4,
   "cableWidth": 5,
+  "cableAngle": 270,
   "minFeature": 0.9,
   "bridgeWidth": 1.2,
   "pattern": {
