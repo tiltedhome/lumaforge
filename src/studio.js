@@ -1,5 +1,5 @@
 import { icon, icons } from "./icons.js";
-import { PRESETS, DEFAULT_PATTERN, createPattern } from "./patterns.js";
+import { PRESETS, supportsParameter, createPattern } from "./patterns.js";
 import { geometryDimensions } from "./geometry.js";
 import { createRenderer } from "./renderer.js";
 import {
@@ -97,7 +97,7 @@ function update(
   if (JSON.stringify(next) === JSON.stringify(project)) return;
   try {
     geometryDimensions(next);
-    if (pattern) createPattern(next.pattern);
+    if (pattern || patch.pattern) createPattern(next.pattern);
   } catch (e) {
     notify(e.message);
     syncUI();
@@ -211,12 +211,14 @@ function targetPreview() {
       type: "module",
     });
   targetPending = true;
+  canvas.setAttribute("aria-busy", "true");
   targetWorker.onmessage = ({ data }) => {
     if (data.id !== targetId) {
       data.bitmap?.close();
       return;
     }
     targetPending = false;
+    canvas.setAttribute("aria-busy", "false");
     if (data.error) {
       fallback();
       return;
@@ -228,6 +230,7 @@ function targetPreview() {
   };
   targetWorker.onerror = () => {
     targetPending = false;
+    canvas.setAttribute("aria-busy", "false");
     targetWorker.terminate();
     targetWorker = null;
     fallback();
@@ -439,23 +442,27 @@ function renderControls() {
       notify,
     );
     const f = fieldset(c, "Pattern parameters");
-    range(f, "Symmetry", "symmetry", 2, 24, 1, "", true);
-    range(f, "Complexity", "complexity", 1, 8, 1, "", true);
-    range(f, "Rotation", "rotation", -180, 180, 1, "°", true);
-    range(f, "Aperture width", "apertureWidth", 0.015, 0.18, 0.001, "", true);
+    function patternRange(parent, label, key, min, max, step, unit = "") {
+      if (supportsParameter(project.pattern, key))
+        range(parent, label, key, min, max, step, unit, true);
+    }
+    patternRange(f, "Symmetry", "symmetry", 2, 24, 1);
+    patternRange(f, "Complexity", "complexity", 1, 8, 1);
+    patternRange(f, "Rotation", "rotation", -180, 180, 1, "°");
+    patternRange(f, "Aperture width", "apertureWidth", 0.015, 0.18, 0.001);
     const a = advanced(f);
     for (const spec of [
       ["Density", "density", 0.1, 1, 0.01],
       ["Scale", "scale", 0.5, 1.5, 0.01],
       ["Phase", "phase", -180, 180, 1, "°"],
-      ["Harmonics", "harmonics", 1, 8, 1],
-      ["Curvature", "curvature", 0.3, 2, 0.05],
+      ["Harmonics", "harmonics", 1, 6, 1],
+      ["Curvature", "curvature", 0.4, 2, 0.05],
       ["Randomness", "randomness", 0, 1, 0.01],
       ["Recursion depth", "recursionDepth", 1, 5, 1],
       ["Negative space", "negativeSpace", 0.1, 0.9, 0.01],
       ["Seed", "seed", 1, 99999, 1],
     ])
-      range(a, ...[...spec.slice(0, 5), spec[5] || "", true]);
+      patternRange(a, ...spec);
     const l = fieldset(c, "Light source");
     lightSummary(l);
   } else if (section === "Housing") {
@@ -593,6 +600,7 @@ function randomize() {
       seed: 1 + (buf[0] % 99999),
       symmetry: 4 + (buf[1] % 15),
       phase: buf[2] % 180,
+      rotation: (buf[0] % 181) - 90,
     },
     { pattern: true },
   );
@@ -729,15 +737,7 @@ function savedPresets() {
     const r = el("div", "preset-save");
     r.append(
       btn(item.name, () => {
-        update(
-          {
-            ...DEFAULT_PATTERN,
-            ...item.pattern,
-            layers: item.pattern.layers || [],
-            invert: item.pattern.invert || false,
-          },
-          { pattern: true },
-        );
+        update({ pattern: structuredClone(item.pattern) });
         $("#dialog").close();
       }),
       btn("Remove", () => {
