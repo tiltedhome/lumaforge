@@ -108,6 +108,20 @@ test("wall reach responds to the physical throw and material coupon exports cali
   await expect(dialog.locator(".release-info")).toContainText(
     "Sidewall & grayscale",
   );
+  const build = await page.evaluate(
+    () => document.querySelector('meta[name="lumaforge-build"]')?.content,
+  );
+  if (build)
+    await expect(dialog.locator(".release-info")).toContainText(
+      "Build " + build.slice(0, 10),
+    );
+  await dialog.locator("#close").click();
+  await workspaceLink.click();
+  await expect(page).toHaveURL(/\/relief\.html$/);
+  await expect(
+    page.getByRole("heading", { name: "Grayscale sleeve", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("#download")).toBeEnabled();
 });
 test("opening a rear-mask project preserves its mode until explicit conversion and supports undo", async ({
   page,

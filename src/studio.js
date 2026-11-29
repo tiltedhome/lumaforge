@@ -1058,9 +1058,7 @@ function projectDialog() {
     el(
       "p",
       "release-info",
-      release +
-        " · " +
-        (build ? "Build " + build.slice(0, 10) : "Source checkout"),
+      release + (build ? " · Build " + build.slice(0, 10) : ""),
     ),
   );
   b.append(reliefLink("dialog-action release-link"));
