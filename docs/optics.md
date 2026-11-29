@@ -18,7 +18,7 @@ The nominal 1.6 mm effective emitter projects a 4.8 mm full-width edge transitio
 
 ## Fixture results
 
-Measured on a 257 × 257 wall field spanning ±180 mm with one emitter sample. A physically feasible half-annulus extends from 64 to 140.8 mm in the round housing. The rounded-square variant uses concentric rounded-square boundaries at the same half-widths. Both include all printed parts and all electronic occluders. The analysis excludes the opaque central housing footprint, which contains zero desired pixels in each fixture. All other raster samples count, including aperture edges. Round silhouette IoU is 0.99195. Square silhouette IoU is 0.99867.
+Measured on a 257 × 257 wall field spanning ±180 mm with one emitter sample. A physically feasible half-annulus extends from 64 to 140.8 mm in the round housing. The rounded-square variant uses concentric rounded-square boundaries at the same half-widths. Both include all printed parts and all electronic occluders. The analysis excludes the opaque central housing footprint, which contains zero desired pixels in each fixture. All other raster samples count, including aperture edges. Round silhouette IoU is 0.98770. Square silhouette IoU is 0.99528.
 
 A separate 173 × 173 analytic rectangular aperture measured point-source IoU 1.000. For a 4 mm square emitting area with 16 samples, visibility MAE in the center strip was 0.01313 against exact continuous edge integration. These controlled measurements evaluate the solver. Detailed artwork can lose substantially more coverage to the aperture grid, structural bridges, central mount and source blur. Run `node tests/optics.test.js` to reproduce the fixture measurements.
 
