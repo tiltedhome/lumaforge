@@ -17,3 +17,50 @@ test('finite-thickness tapered square transmits its analytic 4x wall footprint',
   assert.equal(intersection / union, 1);
   assert.equal(rayAtPlane([0,0,32],[1,1,32],24), null);
 });
+
+import {buildGeometry,geometryDimensions,validateMesh} from '../src/geometry.js';
+
+test('randomized round and square shells remain single, oriented closed solids', () => {
+  let seed=71592;
+  const next=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2**32);
+  for(let i=0;i<16;i++) {
+    const size=88+next()*35;
+    const project={shape:i%2?'square':'round',width:size,diameter:size,thickness:1.6+next()*.7,
+      cornerRadius:2+next()*17,emitterZ:30+next()*5,depth:48,minFeature:.8+next()*.6};
+    const g=buildGeometry(project,(x,y)=>Math.sin(x/7)*Math.cos(y/9)>.05);
+    assert.ok(g.mask.open>0);
+    for(const mesh of g.components) {
+      const m=validateMesh(mesh);
+      assert.ok(m.manifold && m.watertight && m.connected && m.finite,mesh.name+JSON.stringify(m));
+      assert.ok(m.volume>0);
+    }
+    const cap=validateMesh(g.cap);
+    assert.ok(Math.abs(cap.bounds.max[0]*2-size)<1e-4);
+    assert.ok(Math.abs(cap.bounds.max[2]-project.depth)<1e-4);
+  }
+});
+
+test('default mounting bore and front thermally conductive stack have geometric clearance', () => {
+  const d=geometryDimensions(),g=buildGeometry({},()=>true);
+  assert.ok(d.inner-2*d.thickness>=Math.hypot(d.pcbWidth,d.pcbLength)/2+d.clearance);
+  assert.ok(d.depth-d.thickness>d.emitterZ+d.substrateThickness+d.heatsinkHeight);
+  assert.equal(g.stats.warnings.length,0);
+  assert.ok(g.mask.bridged>0,'a radial tie must reconnect an annulus cut all the way around');
+  for(const mesh of g.components) assert.ok(validateMesh(mesh).manifold);
+});
+
+test('reject invalid housing dimensions and conflicting mechanical parameters',()=>{
+  assert.throws(()=>buildGeometry({depth:8}));
+  assert.throws(()=>buildGeometry({mountDiameter:96}));
+  assert.throws(()=>buildGeometry({screwDiameter:-1}));
+  assert.throws(()=>buildGeometry({thickness:Infinity}));
+  assert.throws(()=>buildGeometry({heatsinkDiameter:500}));
+});
+
+test('mesh audit detects a reversed and missing face',()=>{
+  const mesh=buildGeometry().hardware[2];
+  const flipped={...mesh,indices:mesh.indices.slice()};
+  [flipped.indices[0],flipped.indices[2]]=[flipped.indices[2],flipped.indices[0]];
+  assert.ok(validateMesh(flipped).misoriented>0);
+  assert.ok(!validateMesh({...mesh,indices:mesh.indices.slice(3)}).watertight);
+});
