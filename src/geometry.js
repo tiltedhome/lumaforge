@@ -146,7 +146,7 @@ export function geometryDimensions(project = {}) {
 }
 
 // Distance from origin to a rounded square boundary along a given angle.
-function squareScale(cos, sin, half, corner) {
+export function squareScale(cos, sin, half, corner) {
   const a = Math.max(Math.abs(cos), Math.abs(sin));
   const b = Math.min(Math.abs(cos), Math.abs(sin));
   const k = half - clamp(corner, 0, half);
