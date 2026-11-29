@@ -19,6 +19,13 @@ import {
 } from "./exports.js";
 import { renderPatternEditor } from "./editors.js";
 import { renderOpticalMap } from "./optical-map.js";
+import {
+  showReachPanel,
+  reachSummary,
+  materialActions,
+  calibrationDialog,
+  reliefLink,
+} from "./planning-ui.js";
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, content) => {
@@ -49,6 +56,17 @@ let revision = 0,
 let comparing = false,
   comparisonRenderer,
   animating = false;
+const reachSelection = { radius: null };
+let refreshReach;
+const currentGeometry = () =>
+  result?.revision === revision ? result.geometry : null;
+function openCoupon() {
+  calibrationDialog(
+    modal("Transmission calibration coupon"),
+    project,
+    download,
+  );
+}
 const past = [],
   future = [];
 const views = ["Projection", "Pattern", "Model", "Manufacturing"];
@@ -118,6 +136,7 @@ function update(
   } else updateHeader();
   if (rebuild) schedule();
   else refreshScene();
+  refreshReach?.();
 }
 function schedule(immediate = false) {
   dirty = true;
@@ -149,6 +168,7 @@ function schedule(immediate = false) {
           result = data;
           dirty = !!data.intermediate;
           refreshScene();
+          refreshReach?.();
           if (view === "Manufacturing") diagnostics();
           updateHeader();
         };
@@ -257,7 +277,10 @@ function updateHeader() {
     " × " +
     project.depth +
     " mm";
-  $("#light-info").textContent = project.temperature + " K";
+  $("#light-info").textContent =
+    project.temperature +
+    " K" +
+    (project.lightExit === "rear" ? " · Rear-face exit" : "");
   $("#led").classList.toggle("off", !project.led);
   $("#led").innerHTML = "<i></i>LED " + (project.led ? "on" : "off");
   $("#led").setAttribute("aria-pressed", String(project.led));
@@ -425,6 +448,7 @@ function advanced(parent, title = "Advanced parameters") {
   return d;
 }
 function renderControls() {
+  refreshReach = null;
   const c = $("#controls");
   c.replaceChildren();
   if (section === "Pattern") {
@@ -579,6 +603,25 @@ function renderControls() {
     range(g, "Emitting area width", "emitterSize", 0, 3.5, 0.1, "mm");
     range(g, "Emitter height", "emitterZ", 22, 40, 0.5, "mm");
     range(g, "Beam angle (FWHM)", "beamAngle", 60, 175, 1, "°");
+    const reach = fieldset(c, "Projection reach & detail");
+    if (project.lightExit === "side")
+      range(
+        reach,
+        "Wall radius / housing radius",
+        "throwRatio",
+        2,
+        6,
+        0.25,
+        "×",
+      );
+    refreshReach = showReachPanel(
+      reach,
+      () => project,
+      currentGeometry,
+      reachSelection,
+    );
+    const material = fieldset(c, "Filament transmission");
+    materialActions(material, openCoupon);
     const w = fieldset(c, "Wall and exposure");
     range(w, "Exposure", "exposure", 0.1, 5, 0.1, "×", false, false);
     range(w, "Ambient light", "ambient", 0.02, 1, 0.01, "", false, false);
@@ -600,7 +643,7 @@ function renderControls() {
     for (const spec of [
       ["Nozzle diameter", "nozzle", 0.2, 1, 0.05],
       ["Layer height", "layerHeight", 0.08, 0.4, 0.01],
-      ["Minimum feature", "minFeature", 0.5, 3, 0.1],
+      ["Minimum feature", "minFeature", 0.4, 3, 0.1],
       ["Stencil bridge", "bridgeWidth", 0.8, 3, 0.1],
       ["Build volume per axis", "buildVolume", 80, 350, 5],
     ])
@@ -612,6 +655,14 @@ function lightExitControl(parent) {
     ["side", "Sidewall"],
     ["rear", "Rear face (original)"],
   ]);
+  if (project.lightExit === "rear")
+    parent.append(
+      el(
+        "p",
+        "note rear-mode-note",
+        "This design cuts the rear face. Choose Sidewall to generate openings around the perimeter. Undo restores the rear mask.",
+      ),
+    );
 }
 function lightSummary(g) {
   const item = el("div", "source-summary");
@@ -815,6 +866,7 @@ function diagnostics() {
   box.append(el("h2", null, "Manufacturing review"));
   if (!result) {
     box.append(el("p", "note", "Generating print geometry…"));
+    materialActions(box, openCoupon);
     return;
   }
   const r = result.report,
@@ -836,6 +888,8 @@ function diagnostics() {
       `Estimates use solid ${project.material} at ${r.assumptions.densityGcm3} g/cm³ and 45 mm/s. Slicer travel, supports and infill change the result.`,
     ),
   );
+  if (result.revision === revision) reachSummary(box, project, result.geometry);
+  materialActions(box, openCoupon);
   const map = el("div");
   box.append(map);
   renderOpticalMap(map, result);
@@ -996,6 +1050,20 @@ function replaceProject(next) {
 }
 function projectDialog() {
   const b = modal("Project");
+  const build = document.querySelector('meta[name="lumaforge-build"]')?.content;
+  const release =
+    document.querySelector('meta[name="application-version"]')?.content ||
+    "Sidewall & grayscale";
+  b.append(
+    el(
+      "p",
+      "release-info",
+      release +
+        " · " +
+        (build ? "Build " + build.slice(0, 10) : "Source checkout"),
+    ),
+  );
+  b.append(reliefLink("dialog-action release-link"));
   action(b, "Download project", "JSON", jsonExport);
   action(b, "Open project", "JSON", () =>
     filePick(".json", async (f) => {
