@@ -524,6 +524,7 @@ function renderControls() {
         ),
       );
       patternRange(f, "Lunar phase offset", "phase", -180, 180, 1, "°");
+      patternRange(f, "Moon size", "density", 0.1, 1, 0.01);
     }
     patternRange(f, "Symmetry", "symmetry", 2, 24, 1);
     patternRange(f, "Complexity", "complexity", 1, 8, 1);
@@ -541,7 +542,8 @@ function renderControls() {
       ["Negative space", "negativeSpace", 0.1, 0.9, 0.01],
       ["Seed", "seed", 1, 99999, 1],
     ])
-      if (!lunar || spec[1] !== "phase") patternRange(a, ...spec);
+      if (!lunar || !["phase", "density"].includes(spec[1]))
+        patternRange(a, ...spec);
     const l = fieldset(c, "Light source");
     lightSummary(l);
     lightExitControl(l);

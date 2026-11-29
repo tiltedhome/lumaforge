@@ -22,7 +22,7 @@ A target mask is a function of wall x and y divided by the outer design radius. 
 
 ## Moon phases
 
-At zero offset and rotation, the new moon occupies the dark position at twelve o’clock. The waxing crescent, first quarter, waxing gibbous, full moon, waning gibbous, last quarter and waning crescent follow clockwise. **Lunar phase offset** advances the lighting of all eight discs together. **Rotation** turns the arrangement on the wall. The setting represents a chosen design phase rather than the current astronomical date.
+At zero offset and rotation, the new moon occupies the dark position at twelve o’clock. The waxing crescent, first quarter, waxing gibbous, full moon, waning gibbous, last quarter and waning crescent follow clockwise. **Lunar phase offset** advances the lighting of all eight discs together. **Moon size** changes the disc diameter, and **Rotation** turns the arrangement on the wall. The setting represents a chosen design phase rather than the current astronomical date.
 
 ## Opening design
 
