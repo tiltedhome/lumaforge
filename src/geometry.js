@@ -11,6 +11,7 @@ export function rayAtPlane(source, target, planeZ) {
 
 export const GEOMETRY_DEFAULTS = Object.freeze({
   shape: /** @type {'round' | 'square'} */ ("round"),
+  lightExit: /** @type {"side" | "rear"} */ ("side"),
   diameter: 96,
   width: 96,
   cornerRadius: 11,
@@ -42,7 +43,7 @@ const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
 export function geometryDimensions(project = {}) {
   const p = { ...GEOMETRY_DEFAULTS, ...project };
   for (const key of Object.keys(GEOMETRY_DEFAULTS)) {
-    if (key !== "shape" && !Number.isFinite(p[key]))
+    if (key !== "shape" && key !== "lightExit" && !Number.isFinite(p[key]))
       throw new Error("Invalid dimension: " + key);
   }
   const radius = (p.shape === "square" ? p.width : p.diameter) / 2;
@@ -89,7 +90,7 @@ export function geometryDimensions(project = {}) {
   const flare = (p.emitterZ - zFar) / (p.emitterZ - zNear);
   const apertureRadius = (radius - 2 * thickness) / flare;
   if (
-    apertureRadius <= inner + 3 * thickness ||
+    (p.lightExit === "rear" && apertureRadius <= inner + 3 * thickness) ||
     zFar <= 3 * thickness ||
     inner <= 2 * thickness + p.clearance ||
     p.screwDiameter + thickness >= inner ||
@@ -99,15 +100,45 @@ export function geometryDimensions(project = {}) {
     throw new Error(
       "Mask or mount has insufficient radial or axial clearance.",
     );
+  const sidewall = p.lightExit !== "rear";
+  // Mount shoulder, opaque rear floor, and lower/upper cut heights at the outer sleeve.
+  const rear = Math.max(5, 1 + 1.5 * thickness),
+    rearTop = rear + thickness;
+  const zOuterMin = Math.max(
+    0.25 * p.emitterZ,
+    rearTop + Math.max(1, thickness / 2),
+  );
+  const zOuterMax = (p.emitterZ * 2) / 3;
+  const zStop = Math.max(
+    rearTop + p.clearance + 3,
+    8 + 2 * p.pcbThickness + p.clearance + 1,
+  );
+  if (
+    sidewall &&
+    (zOuterMax - zOuterMin < Math.max(3, thickness) ||
+      zStop + thickness >= p.emitterZ - 1 ||
+      zOuterMax + thickness >= p.depth - thickness - 4.3 ||
+      inner + 2 * thickness + 1 >= radius - thickness)
+  )
+    throw new Error(
+      "Sidewall, rear baffle and mount need greater depth or a smaller electronics stack.",
+    );
   return {
     ...p,
     radius,
     inner,
-    zNear,
-    zFar,
+    zNear: sidewall ? rearTop : zNear,
+    zFar: sidewall ? rear : zFar,
+    sidewall,
+    zOuterMin,
+    zOuterMax,
+    zStop,
+    innerWallRadius: sidewall
+      ? (radius * p.emitterZ) / (p.emitterZ - zOuterMin)
+      : 4 * (inner + thickness),
     flare,
     apertureRadius,
-    wallRadius: 4 * apertureRadius,
+    wallRadius: sidewall ? 3 * radius : 4 * apertureRadius,
   };
 }
 
@@ -250,9 +281,8 @@ function repairMask(cells, n, rows, bridgeCells) {
 
 // Fit a dual contour to transitions between neighboring mask samples. Each vertex
 // is shared by all adjacent faces, and the far-plane vertex uses the same ray.
-function fitContour(cells, original, n, layers, center, target) {
-  const offsets = new Map(),
-    crossings = new Map();
+function fitContour(cells, original, n, layers, center, target, crossings) {
+  const offsets = new Map();
   const at = (j, i) => j * n + ((i + n) % n);
   function edgeCross(a, b) {
     const ai = at(...a),
@@ -308,31 +338,204 @@ function fitContour(cells, original, n, layers, center, target) {
   return offsets;
 }
 
+function rearBaffle(builder, ring, n, d, bore) {
+  // Block direct sight through the mounting bore. Four struts carry the blind
+  // hood, leaving wiring access and space for releasing the post fingers.
+  const ri = d.inner + d.clearance + 0.6,
+    ro = ri + d.thickness,
+    floor = d.zNear,
+    low = d.zStop,
+    high = low + d.thickness;
+  loft(
+    builder,
+    ring,
+    n,
+    [
+      [d.radius - d.thickness, floor],
+      [ro, floor, 0],
+    ],
+    false,
+  );
+  loft(
+    builder,
+    ring,
+    n,
+    [
+      [ri, floor, 0],
+      [bore, floor, 0],
+      [bore, d.zFar, 0],
+      [d.radius, d.zFar],
+      [d.radius, floor],
+    ],
+    false,
+  );
+  loft(
+    builder,
+    ring,
+    n,
+    [
+      [0, low, 0],
+      [ri, low, 0],
+    ],
+    false,
+  );
+  loft(
+    builder,
+    ring,
+    n,
+    [
+      [ro, low, 0],
+      [ro, high, 0],
+      [0, high, 0],
+    ],
+    false,
+  );
+  const support = (i) =>
+    ((i + n) % n) % (n / 4) < Math.max(2, Math.round(n / 36));
+  for (let i = 0; i < n; i++) {
+    const plane = (z) => [
+      ring(i, ri, z, 0),
+      ring(i, ro, z, 0),
+      ring(i + 1, ro, z, 0),
+      ring(i + 1, ri, z, 0),
+    ];
+    const a = plane(floor),
+      b = plane(low);
+    if (!support(i)) {
+      builder.face(...a);
+      builder.face(...b.reverse());
+      continue;
+    }
+    for (let k = 0; k < 4; k++) {
+      if ((k === 0 && support(i - 1)) || (k === 2 && support(i + 1))) continue;
+      const j = (k + 1) % 4;
+      builder.face(a[k], a[j], b[j], b[k]);
+    }
+  }
+}
+
+// Minimum distance between closed, finite line segments in 3D. The closest
+// pair is either on the interior stationary point, or on a segment endpoint.
+function edgeSeparation(p, q, r, s) {
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const u = sub(q, p),
+    v = sub(s, r),
+    w = sub(p, r);
+  const a = dot(u, u),
+    b = dot(u, v),
+    c = dot(v, v),
+    d = dot(u, w),
+    e = dot(v, w);
+  const dist = (t, h) =>
+    Math.hypot(
+      w[0] + t * u[0] - h * v[0],
+      w[1] + t * u[1] - h * v[1],
+      w[2] + t * u[2] - h * v[2],
+    );
+  let best = Math.min(
+    dist(0, clamp(e / c, 0, 1)),
+    dist(1, clamp((e + b) / c, 0, 1)),
+    dist(clamp(-d / a, 0, 1), 0),
+    dist(clamp((b - d) / a, 0, 1), 1),
+  );
+  const denom = a * c - b * b;
+  if (denom > 1e-12 * a * c) {
+    const t = (b * e - c * d) / denom,
+      h = (a * e - b * d) / denom;
+    if (t >= 0 && t <= 1 && h >= 0 && h <= 1) best = Math.min(best, dist(t, h));
+  }
+  return best;
+}
+
+// Inspect whole runs between opposing material boundaries. Testing both sleeve
+// skins captures the smaller actual width after radial taper and contour fitting.
+function sleeveWidths(cells, n, layers, index, point, minimum) {
+  const stripMin = [Infinity, Infinity],
+    grow = new Set();
+  function inspect(value, ids, left, right) {
+    let width = Infinity;
+    for (const inner of [false, true]) {
+      const vertices = ids.map(([j, i]) => point(j, i, inner));
+      width = Math.min(
+        width,
+        edgeSeparation(vertices[0], vertices[1], vertices[2], vertices[3]),
+      );
+    }
+    stripMin[value] = Math.min(stripMin[value], width);
+    if (value && width < minimum + 0.001) {
+      // Grow into both adjoining open cells on very narrow ligaments. Otherwise
+      // grow toward the preceding side only, bounding projected area loss.
+      grow.add(left);
+      if (width < minimum * 0.55) grow.add(right);
+    }
+  }
+  for (let j = 1; j <= layers; j++)
+    for (let i = 0; i < n; i++) {
+      const value = cells[index(j, i)];
+      if (value !== cells[index(j, i - 1)]) {
+        let end = i + 1;
+        while (end < i + n && cells[index(j, end)] === value) end++;
+        if (end - i <= n / 4)
+          inspect(
+            value,
+            [
+              [j, i],
+              [j + 1, i],
+              [j, end],
+              [j + 1, end],
+            ],
+            index(j, i - 1),
+            index(j, end),
+          );
+      }
+      if (value !== cells[index(j - 1, i)]) {
+        let end = j + 1;
+        while (end <= layers && cells[index(end, i)] === value) end++;
+        if (end <= layers || value !== cells[index(end, i)])
+          inspect(
+            value,
+            [
+              [j, i],
+              [j, i + 1],
+              [end, i],
+              [end, i + 1],
+            ],
+            index(j - 1, i),
+            index(end, i),
+          );
+      }
+    }
+  return { stripMin, grow };
+}
+
 function makeHousing(d, target) {
   const feature = Math.max(0.5, d.minFeature);
-  const n =
-    8 *
-    clamp(
-      Math.round((tau * (d.inner + d.apertureRadius)) / 2 / feature / 8),
-      8,
-      32,
-    );
-  const layers = clamp(
-    Math.floor((d.apertureRadius - d.inner - d.thickness) / feature),
-    5,
-    72,
-  );
+  const n = d.sidewall
+    ? 8 * clamp(Math.ceil((tau * d.radius) / feature / 8), 12, 48)
+    : 8 *
+      clamp(
+        Math.round((tau * (d.inner + d.apertureRadius)) / 2 / feature / 8),
+        8,
+        32,
+      );
+  const layers = d.sidewall
+    ? clamp(Math.ceil((d.zOuterMax - d.zOuterMin) / (0.58 * feature)), 8, 72)
+    : clamp(
+        Math.floor((d.apertureRadius - d.inner - d.thickness) / feature),
+        5,
+        72,
+      );
   const ring = makeRing(d, n),
     builder = new MeshBuilder("Housing");
   const bore = d.inner - d.thickness + d.clearance;
-  const start = d.inner + d.thickness;
-  const profile = [
-    [bore, 0],
-    [start, 1],
-  ];
+  const start = d.sidewall ? d.innerWallRadius / 4 : d.inner + d.thickness;
+  const end = d.sidewall ? d.wallRadius / 4 : d.apertureRadius;
+  const profile = [d.sidewall ? [start - 1, 1] : [bore, 0], [start, 1]];
   for (let j = 1; j <= layers; j++)
-    profile.push([start + ((d.apertureRadius - start) * j) / layers, 1]);
-  profile.push([d.radius - d.thickness, 1], [d.radius, 1]);
+    profile.push([start + ((end - start) * j) / layers, 1]);
+  if (d.sidewall) profile.push([end + 1, 1]);
+  else profile.push([d.radius - d.thickness, 1], [d.radius, 1]);
   const rows = profile.length - 1,
     cells = new Uint8Array(rows * n);
   function gridPoint(j, i, top) {
@@ -360,111 +563,182 @@ function makeHousing(d, target) {
     cells,
     n,
     rows,
-    clamp(Math.ceil(d.bridgeWidth / ((tau * start) / n)), 1, 8),
+    clamp(
+      Math.ceil(
+        d.bridgeWidth /
+          ((tau * (d.sidewall ? d.radius - d.thickness : start)) / n),
+      ),
+      1,
+      8,
+    ),
   );
-  const offsets = fitContour(cells, original, n, layers, centers, target);
   const index = (j, i) => j * n + ((i + n) % n);
+  const upperBand = d.depth - d.thickness - 4;
   const near = Array.from({ length: profile.length * n }, (_, k) =>
     gridPoint(Math.floor(k / n), k % n, true),
   );
-  const fitted = near.slice();
-  for (const [k, [dy, dx]] of offsets) {
-    const j = Math.floor(k / n),
-      i = k % n,
-      p = near[k];
-    const r = near[index(j + Math.sign(dy), i)],
-      a = near[index(j, i + Math.sign(dx))];
-    fitted[k] = [
-      p[0] + Math.abs(dx) * (a[0] - p[0]) + Math.abs(dy) * (r[0] - p[0]),
-      p[1] + Math.abs(dx) * (a[1] - p[1]) + Math.abs(dy) * (r[1] - p[1]),
-      p[2],
-    ];
-  }
-  // A nearly diagonal contour can fold a quad. Find a positive orientation for
-  // a shared top and bottom tessellation before lifting to the far plane.
-  const cross = (a, b, c) =>
-    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-  for (let pass = 0; pass < 8; pass++) {
-    const shrink = new Set();
+  // Boundary roots depend only on the original target, so reuse them across repairs.
+  const crossings = new Map();
+  function fitAndMeasure() {
+    const offsets = fitContour(
+      cells,
+      original,
+      n,
+      layers,
+      centers,
+      target,
+      crossings,
+    );
+    const fitted = near.slice();
+    for (const [k, [dy, dx]] of offsets) {
+      const j = Math.floor(k / n),
+        i = k % n,
+        p = near[k];
+      const r = near[index(j + Math.sign(dy), i)],
+        a = near[index(j, i + Math.sign(dx))];
+      fitted[k] = [
+        p[0] + Math.abs(dx) * (a[0] - p[0]) + Math.abs(dy) * (r[0] - p[0]),
+        p[1] + Math.abs(dx) * (a[1] - p[1]) + Math.abs(dy) * (r[1] - p[1]),
+        p[2],
+      ];
+    }
+    // A nearly diagonal contour can fold a quad. Find a positive orientation for
+    // a shared top and bottom tessellation before lifting to the far plane.
+    const cross = (a, b, c) =>
+      (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+    for (let pass = 0; pass < 8; pass++) {
+      const shrink = new Set();
+      for (let j = 1; j <= layers; j++)
+        for (let i = 0; i < n; i++) {
+          const corners = [
+            index(j, i),
+            index(j + 1, i),
+            index(j + 1, i + 1),
+            index(j, i + 1),
+          ];
+          const ok = corners.map((a, k) => {
+            const b = corners[(k + 1) % 4],
+              c = corners[(k + 2) % 4];
+            return (
+              cross(fitted[a], fitted[b], fitted[c]) >
+              0.05 * cross(near[a], near[b], near[c])
+            );
+          });
+          if (!((ok[0] && ok[2]) || (ok[1] && ok[3])))
+            corners.forEach((x) => shrink.add(x));
+        }
+      if (!shrink.size) break;
+      for (const k of shrink)
+        fitted[k] = [
+          (near[k][0] + fitted[k][0]) / 2,
+          (near[k][1] + fitted[k][1]) / 2,
+          d.zNear,
+        ];
+      if (pass === 7) for (const k of offsets.keys()) fitted[k] = near[k];
+    }
+    const far = d.sidewall
+      ? []
+      : fitted.map((q, k) => {
+          const j = Math.floor(k / n);
+          return j > 0 && j <= layers + 1
+            ? [q[0] * d.flare, q[1] * d.flare, d.zFar]
+            : gridPoint(j, k % n, false);
+        });
+    // In side-exit designs the chart is a scaled wall plane. Intersect each
+    // fitted wall ray with the two homothetic sleeve profiles. All vertices on
+    // corresponding faces scale about S, so their complete triangular surfaces
+    // transmit the same point-source pencil, including rays along either edge.
+    function sideVertex(p, k, innerFace) {
+      const j = Math.floor(k / n),
+        i = k % n,
+        rad = d.radius - (innerFace ? d.thickness : 0);
+      if (j === 0 || j === rows)
+        return ring(i, rad, j === 0 ? d.zNear : upperBand);
+      const wallR = 4 * Math.hypot(p[0], p[1]),
+        ux = (4 * p[0]) / wallR,
+        uy = (4 * p[1]) / wallR;
+      const scale =
+        d.shape === "square"
+          ? squareScale(ux, uy, d.radius, d.cornerRadius)
+          : 1;
+      const r = rad * scale;
+      return [r * ux, r * uy, d.emitterZ * (1 - r / wallR)];
+    }
+    const facing = d.sidewall
+      ? fitted.map((q, k) => sideVertex(q, k, true))
+      : fitted;
+    const away = d.sidewall
+      ? fitted.map((q, k) => sideVertex(q, k, false))
+      : far;
+    function point(j, i, top) {
+      return (top ? facing : away)[index(j, i)];
+    }
+    if (d.sidewall)
+      return {
+        point,
+        cross,
+        fitted,
+        ...sleeveWidths(cells, n, layers, index, point, d.minFeature),
+      };
+    // For one-cell strips, measure the closest distance between opposite side
+    // segments on the near face, where the tapered aperture is narrowest.
+    const stripMin = [Infinity, Infinity];
+    function segmentDistance(p, a, b) {
+      const u = b[0] - a[0],
+        v = b[1] - a[1],
+        dx = p[0] - a[0],
+        dy = p[1] - a[1];
+      const w = d.sidewall ? b[2] - a[2] : 0,
+        dz = d.sidewall ? p[2] - a[2] : 0;
+      const t = clamp(
+        (dx * u + dy * v + dz * w) / (u * u + v * v + w * w),
+        0,
+        1,
+      );
+      return Math.hypot(dx - t * u, dy - t * v, dz - t * w);
+    }
     for (let j = 1; j <= layers; j++)
       for (let i = 0; i < n; i++) {
-        const corners = [
-          index(j, i),
-          index(j + 1, i),
-          index(j + 1, i + 1),
-          index(j, i + 1),
+        const material = cells[index(j, i)];
+        const face = [
+          point(j, i, true),
+          point(j + 1, i, true),
+          point(j + 1, i + 1, true),
+          point(j, i + 1, true),
         ];
-        const ok = corners.map((a, k) => {
-          const b = corners[(k + 1) % 4],
-            c = corners[(k + 2) % 4];
-          return (
-            cross(fitted[a], fitted[b], fitted[c]) >
-            0.05 * cross(near[a], near[b], near[c])
+        const neighbors = [
+          cells[index(j, i - 1)],
+          cells[index(j + 1, i)],
+          cells[index(j, i + 1)],
+          cells[index(j - 1, i)],
+        ];
+        for (let k = 0; k < 2; k++) {
+          if (neighbors[k] === material || neighbors[k + 2] === material)
+            continue;
+          const a = face[k],
+            b = face[(k + 1) % 4],
+            c = face[k + 2],
+            e = face[(k + 3) % 4];
+          stripMin[material] = Math.min(
+            stripMin[material],
+            segmentDistance(a, c, e),
+            segmentDistance(b, c, e),
+            segmentDistance(c, a, b),
+            segmentDistance(e, a, b),
           );
-        });
-        if (!((ok[0] && ok[2]) || (ok[1] && ok[3])))
-          corners.forEach((x) => shrink.add(x));
+        }
       }
-    if (!shrink.size) break;
-    for (const k of shrink)
-      fitted[k] = [
-        (near[k][0] + fitted[k][0]) / 2,
-        (near[k][1] + fitted[k][1]) / 2,
-        d.zNear,
-      ];
-    if (pass === 7) for (const k of offsets.keys()) fitted[k] = near[k];
+    return { point, cross, fitted, stripMin, grow: new Set() };
   }
-  const far = fitted.map((q, k) => {
-    const j = Math.floor(k / n);
-    return j > 0 && j <= layers + 1
-      ? [q[0] * d.flare, q[1] * d.flare, d.zFar]
-      : gridPoint(j, k % n, false);
-  });
-  function point(j, i, top) {
-    return (top ? fitted : far)[index(j, i)];
+  let surface = fitAndMeasure(),
+    repairPasses = 0;
+  while (repairPasses < 8 && surface.grow.size) {
+    for (const cell of surface.grow) cells[cell] = 1;
+    repairMask(cells, n, rows, 1);
+    surface = fitAndMeasure();
+    repairPasses++;
   }
-  // For one-cell strips, measure the closest distance between opposite side
-  // segments on the near face, where the tapered aperture is narrowest.
-  const stripMin = [Infinity, Infinity];
-  function segmentDistance(p, a, b) {
-    const u = b[0] - a[0],
-      v = b[1] - a[1],
-      dx = p[0] - a[0],
-      dy = p[1] - a[1];
-    const t = clamp((dx * u + dy * v) / (u * u + v * v), 0, 1);
-    return Math.hypot(dx - t * u, dy - t * v);
-  }
-  for (let j = 1; j <= layers; j++)
-    for (let i = 0; i < n; i++) {
-      const material = cells[index(j, i)];
-      const face = [
-        point(j, i, true),
-        point(j + 1, i, true),
-        point(j + 1, i + 1, true),
-        point(j, i + 1, true),
-      ];
-      const neighbors = [
-        cells[index(j, i - 1)],
-        cells[index(j + 1, i)],
-        cells[index(j, i + 1)],
-        cells[index(j - 1, i)],
-      ];
-      for (let k = 0; k < 2; k++) {
-        if (neighbors[k] === material || neighbors[k + 2] === material)
-          continue;
-        const a = face[k],
-          b = face[(k + 1) % 4],
-          c = face[k + 2],
-          e = face[(k + 3) % 4];
-        stripMin[material] = Math.min(
-          stripMin[material],
-          segmentDistance(a, c, e),
-          segmentDistance(b, c, e),
-          segmentDistance(c, a, b),
-          segmentDistance(e, a, b),
-        );
-      }
-    }
+  const { point, cross, fitted, stripMin } = surface;
   const bridgeWallQuads = [];
   const open = cells.reduce((a, v) => a + (1 - v), 0);
   for (let j = 0; j < rows; j++)
@@ -482,12 +756,22 @@ function makeHousing(d, target) {
         point(j + 1, i + 1, true),
         point(j, i + 1, true),
       ];
+      const chart = d.sidewall
+        ? [
+            fitted[index(j, i)],
+            fitted[index(j + 1, i)],
+            fitted[index(j + 1, i + 1)],
+            fitted[index(j, i + 1)],
+          ]
+        : q;
       if (original[j * n + i] === 0)
-        bridgeWallQuads.push(q.flatMap((v) => [4 * v[0], 4 * v[1]]));
-      const alt = cross(q[0], q[1], q[2]) <= 0 || cross(q[2], q[3], q[0]) <= 0;
+        bridgeWallQuads.push(chart.flatMap((v) => [4 * v[0], 4 * v[1]]));
+      const alt =
+        cross(chart[0], chart[1], chart[2]) <= 0 ||
+        cross(chart[2], chart[3], chart[0]) <= 0;
       if (alt) builder.face(p[1], p[0], p[3], p[2]);
       else builder.face(p[0], p[3], p[2], p[1]);
-      if (j < rows - 1) {
+      if (d.sidewall || j < rows - 1) {
         if (alt) builder.face(q[1], q[2], q[3], q[0]);
         else builder.face(...q);
       }
@@ -498,18 +782,23 @@ function makeHousing(d, target) {
         j > 0 && cells[(j - 1) * n + i],
       ];
       for (let k = 0; k < 4; k++)
-        if (!blocked[k]) {
+        if (
+          !blocked[k] &&
+          !(d.sidewall && ((k === 1 && j === rows - 1) || (k === 3 && j === 0)))
+        ) {
           const m = (k + 1) % 4;
           builder.face(p[k], p[m], q[m], q[k]);
         }
     }
   const rim = d.depth - d.thickness;
+  if (d.sidewall) rearBaffle(builder, ring, n, d, bore);
+  const rimStart = d.sidewall ? upperBand : d.zNear;
   loft(
     builder,
     ring,
     n,
     [
-      [d.radius, d.zNear],
+      [d.radius, rimStart],
       [d.radius, rim - 0.45],
       [d.radius - 0.35, rim],
       [d.radius - d.thickness, rim],
@@ -517,16 +806,23 @@ function makeHousing(d, target) {
       [d.radius - d.thickness + 0.55, rim - 1.7],
       [d.radius - d.thickness + 0.55, rim - 2.8],
       [d.radius - d.thickness, rim - 3.4],
-      [d.radius - d.thickness, d.zNear],
+      [d.radius - d.thickness, rimStart],
     ],
     false,
   );
   return {
     mesh: builder.finish(),
     mask: {
+      sidewall: d.sidewall,
+      innerWallRadius: d.innerWallRadius,
+      zOuterMin: d.zOuterMin,
+      zOuterMax: d.zOuterMax,
+      zRearTop: d.zNear,
+      zRear: d.zFar,
       zNear: d.zNear,
       zFar: d.zFar,
       wallRadius: d.wallRadius,
+      repairPasses,
       sectors: n,
       rows: layers,
       desired,
@@ -710,7 +1006,9 @@ function makeMount(d) {
   const heights = [
     0,
     t,
-    Math.max(t + 0.5, d.cableWidth),
+    d.sidewall
+      ? Math.min(d.zFar - 0.3, Math.max(t + 0.5, d.cableWidth))
+      : Math.max(t + 0.5, d.cableWidth),
     d.zFar,
     d.zNear,
     d.zNear + d.clearance + 0.15,
@@ -974,11 +1272,11 @@ export function buildGeometry(project = {}, target = () => false) {
     d.inner - 2 * d.thickness
   )
     warnings.push("PCB corners exceed the mounting-post bore.");
-  if (8 + 2 * d.pcbThickness >= d.zFar)
+  if (8 + 2 * d.pcbThickness >= (d.sidewall ? d.zStop : d.zFar))
     warnings.push("PCB stack exceeds post height.");
   if (mask.minimumSampledWeb !== null && mask.minimumSampledWeb < d.minFeature)
     warnings.push(
-      "Narrowest sampled single-cell web is " +
+      "Narrowest sampled web is " +
         mask.minimumSampledWeb.toFixed(2) +
         " mm; requested " +
         d.minFeature +

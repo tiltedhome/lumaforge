@@ -162,3 +162,89 @@ test("fitted physical contours resolve an off-axis disk and curved eight-lobed r
     }
   }
 });
+
+import { DEFAULT_PROJECT } from "../src/state.js";
+import { createPattern } from "../src/patterns.js";
+
+test("default sidewall repair leaves nozzle-resolvable webs on both physical skins", () => {
+  const field = createPattern(DEFAULT_PROJECT.pattern);
+  const r = geometryDimensions(DEFAULT_PROJECT).wallRadius;
+  const g = buildGeometry(DEFAULT_PROJECT, (x, y) => field(x / r, y / r));
+  const mask = g.mask;
+  assert.equal(mask.sidewall, true);
+  assert.ok(
+    mask.repairPasses > 0 &&
+      mask.open > 2000 &&
+      mask.minimumSampledWeb >= DEFAULT_PROJECT.minFeature,
+  );
+  const { positions: v, indices: f } = g.housing;
+  // Reconstruct each closed cut contour from the indexed reveal triangles.
+  // AABB separation lower-bounds the distance between the two actual segments.
+  for (const radialFace of [46, 48]) {
+    const edges = [],
+      vertices = new Map();
+    for (let k = 0; k < f.length; k += 3) {
+      const ids = [f[k], f[k + 1], f[k + 2]];
+      if (ids.some((i) => v[i * 3 + 2] < 7.9 || v[i * 3 + 2] > 22)) continue;
+      const pair = ids.filter(
+        (i) => Math.abs(Math.hypot(v[i * 3], v[i * 3 + 1]) - radialFace) < 1e-3,
+      );
+      if (pair.length !== 2) continue;
+      const edge = edges.length;
+      edges.push(pair);
+      for (const i of pair) {
+        if (!vertices.has(i)) vertices.set(i, []);
+        vertices.get(i).push(edge);
+      }
+    }
+    const labels = new Int32Array(edges.length);
+    let loops = 0;
+    for (let i = 0; i < edges.length; i++)
+      if (!labels[i]) {
+        const stack = [i];
+        labels[i] = ++loops;
+        while (stack.length)
+          for (const vertex of edges[stack.pop()]) {
+            const adjacent = vertices.get(vertex);
+            assert.equal(adjacent.length, 2);
+            for (const other of adjacent)
+              if (!labels[other]) {
+                labels[other] = loops;
+                stack.push(other);
+              }
+          }
+      }
+    assert.equal(loops, 9);
+    const bounds = edges.map(([a, b]) => {
+      const low = [],
+        high = [];
+      for (let k = 0; k < 3; k++) {
+        low.push(Math.min(v[3 * a + k], v[3 * b + k]));
+        high.push(Math.max(v[3 * a + k], v[3 * b + k]));
+      }
+      return [low, high];
+    });
+    let distance = Infinity;
+    for (let i = 0; i < edges.length; i++)
+      for (let j = i + 1; j < edges.length; j++) {
+        if (labels[i] === labels[j]) continue;
+        const [a, b] = bounds[i],
+          [c, d] = bounds[j];
+        const x = Math.max(0, a[0] - d[0], c[0] - b[0]);
+        if (x >= distance) continue;
+        const y = Math.max(0, a[1] - d[1], c[1] - b[1]);
+        if (y >= distance) continue;
+        distance = Math.min(
+          distance,
+          Math.hypot(x, y, Math.max(0, a[2] - d[2], c[2] - b[2])),
+        );
+      }
+    assert.ok(
+      distance >= 1.7,
+      "Distinct openings separated by " +
+        distance +
+        " mm at radius " +
+        radialFace,
+    );
+  }
+});

@@ -1,14 +1,29 @@
 # Mechanical design and fit checks
 
-Dimensions are millimeters. The default 96 mm shell uses a detachable front cap and a hollow post that screws to the wall. The mount carries the annular housing. The cap carries the metal LED assembly. Open the unpowered assembly from the front for access.
+Dimensions are millimeters. The default 96 mm shell uses a detachable front cap and a hollow post that screws to the wall. The mount carries a closed rear plate, a patterned peripheral sleeve and an opaque hood over the central service bore. The cap carries the metal LED assembly. Open the unpowered assembly from the front for access.
 
 ## Housing and wall mount
 
 The default mounting post is 28 mm OD with a 20 mm bore. Two opposed through-slots in its flange accept nominal 3 mm hardware with 3.4 mm modeled clearance. Slot centers lie on a 35.4 mm bolt circle. Check washer and screw-head clearance in the slicer and choose anchors for the substrate. A 5 mm radial outlet carries the low-voltage lead to the wall edge. The cable angle is measured counterclockwise from the global +X axis. Moving it also rotates the mounting holes to keep both screw locations intact.
 
-The housing slips over a reduced post neck and seats on the shoulder. Four split fingers project through its inner bore. Their tapered beads engage the front of the annular mask. Squeeze the fingers inward with the cover removed to release the housing. Prototype the joint on a short coupon, check the retention force with the selected material and mounting angle, and confirm that the fingers can deflect without cracking. The raw print geometry does not establish a load rating.
+The housing slips over a reduced post neck and seats on the shoulder. Four split fingers project through its inner bore. Their tapered beads engage the front of the rear plate. Remove the cover and reach through the hood’s lateral openings to squeeze the fingers inward to release the housing. Prototype the joint on a short coupon, check the retention force with the selected material and mounting angle, and confirm that the fingers can deflect without cracking. The raw print geometry does not establish a load rating.
 
 The cap has four interrupted rim tabs with lead-in bevels. Press the tabs into the shallow circumferential catch inside the housing rim. Flex the wall locally and lift by the cap edge for servicing. Radial clearance defaults to 0.3 mm, with 0.28 mm local snap engagement. Select an appropriate polymer, layer orientation and fit after checking a coupon. Do not rely on an untested snap fit above occupied space.
+
+## Sidewall light path
+
+The default round shell spans 96 mm across. Its rear plate occupies z = 5…7 mm. A four-strut blind hood above the mounting bore covers direct sightlines from the source to the wire exit and mounting clearances. Peripheral apertures connect the inner and outer sleeve surfaces. A solid band above the apertures supports the front snap cap. The rear-exit selection and version 1 project imports reproduce the former annular mask.
+
+For a desired point on the mounting wall at radial distance ρ and angle θ, the outer and inner sleeve intersections have heights
+
+```
+zOuter = emitterZ * (1 − outerRadius(θ) / ρ)
+zInner = emitterZ * (1 − innerRadius(θ) / ρ)
+```
+
+The centered source faces the wall. The 48 mm outside radius and 46 mm inside radius map wall distances of 64…144 mm onto outer heights of 8…21.33 mm for the default 32 mm source height. At ρ = 96 mm, the ray travels from z = 16.67 mm on the inner surface to z = 16 mm on the outer surface. Rounded-square profiles scale the radial bounds with angle to keep all openings on the physical sleeve. The solid baffle and hood interrupt direct rear escape. A finite-area emitter gives softer boundaries than the ideal point fixture. These direct rays leave a round sleeve at 12.5°…26.6° below the horizontal, or 63.4°…77.5° off the wall-facing LED axis. For the default 120° full-width half-maximum cosine source, distance, emitter angle and wall incidence together give about 4.0% of unobstructed axial irradiance at the inner bound and 0.22% at the outer bound. Display exposure makes the preview legible. Actual lux depends on emitter flux, its angular distribution, drive, wall reflectance and assembly tolerances.
+
+For rear-down printing, inspect the aperture roofs and the flat underside of the central hood. The rear service bore permits removal of supports before assembly. Slice the actual material, check the longest unsupported spans, and prototype the sidewall before committing electronics. The 5 mm wide cable-exit channel has 4.7 mm nominal vertical clearance in the default short post.
 
 ## LED and heat carrier
 
@@ -26,8 +41,10 @@ The 3 W value identifies an LED class. Allowable continuous power depends on the
 
 ## Aperture contour and sampled web width
 
-The rear mask first samples the target on an annular grid. Each change between neighboring samples brackets a target boundary. Five bounded bisections refine the crossing, and a dual contour fits the shared mesh vertices to the crossings. Vertex offsets stay within 0.43 of a cell. A positive-area tessellation check limits any move that would fold the mesh. The same rays define the second surface through the full wall thickness. Newly inserted structural bridge cells retain their grid coordinates. The generator records their wall projections for optical diagnostics.
+The generator samples the target in a wall-plane annulus. Each change between neighboring samples brackets a target boundary. Five bounded bisections refine the crossing. A dual contour fits the shared mesh vertices to those crossings within 0.43 of a cell. Positive-area tessellation checks limit moves that could fold the mesh. The same rays define the physical surfaces on both sides of the sleeve. The generator preserves the coordinates of inserted structural bridge cells and records their wall-projected quads for optical diagnostics.
 
-For each material strip a single cell wide with openings on opposite sides, the diagnostic reports the minimum separation of those side segments. A sub-threshold value warns about a locally thin web. Curved, multi-cell and diagonal ligaments still require slicer inspection. The finite grid can omit a thin feature that passes between samples.
+On the sidewall, geometry checks use the segment-to-segment distances between the opposing boundaries of axial and circumferential runs, including runs several cells wide. The measurements cover both the inner and outer surfaces. If a sampled web falls below the requested threshold, the generator grows material into an adjacent opening, repairs connectivity and refits the remaining contours. Severe deficiencies grow on both sides. Up to eight bounded passes run before export. Remaining sampled deficiencies appear in manufacturing diagnostics. The reported minima include terminal tips. Unresolved sub-grid openings and arbitrary nonlocal or diagonal restrictions still require inspection in a slicer.
 
-The point-source curved-contour fixtures in tests/geometry.test.js use a 601 × 601 wall raster spanning ±155 mm. One disk of radius 18 mm sits at (100,10). An eight-lobed ring has median radius 96 + 20 cos(8θ) mm and radial half-width 6 mm. Both targets lie outside the housing silhouette. The complete canonical assembly achieved silhouette IoUs of 0.9862 and 0.9630 respectively. Raw cell-aligned openings measured 0.9041 and 0.7926 on the same fixtures before contour fitting.
+The default round Harmonic Bloom with a 0.9 mm threshold has a minimum sampled web of 0.921 mm and a minimum sampled opening of 0.557 mm. Its nine distinct opening contours have at least 1.720 mm clearance from one another on the inner skin and 1.795 mm on the outer skin, as independently bounded from the indexed reveal edges. These figures describe mesh dimensions. Actual printed width depends on nozzle, layer height, shrinkage, extrusion and orientation.
+
+The point-source curved-contour fixtures in tests/geometry.test.js use a 601 × 601 wall raster spanning ±155 mm. One disk of radius 18 mm sits at (100,10). An eight-lobed ring has median radius 96 + 20 cos(8θ) mm and radial half-width 6 mm. Both targets lie outside the housing silhouette. The complete side-exit assembly achieved silhouette IoUs of 0.9940 and 0.9837 respectively. The same fixtures on the legacy rear mask achieved 0.9862 and 0.9630.
