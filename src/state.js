@@ -2,7 +2,8 @@ import { GEOMETRY_DEFAULTS, geometryDimensions } from "./geometry.js";
 import { DEFAULT_PATTERN, createPattern } from "./patterns.js";
 export const DEFAULT_PROJECT = {
   ...GEOMETRY_DEFAULTS,
-  version: 1,
+  version: 2,
+  lightExit: "side",
   pattern: { ...DEFAULT_PATTERN },
   led: true,
   brightness: 1,
@@ -25,12 +26,12 @@ export function parseProject(raw) {
   const data = JSON.parse(raw);
   if (
     !data ||
-    data.version !== 1 ||
+    ![1, 2].includes(data.version) ||
     !data.pattern ||
     typeof data.pattern !== "object" ||
     Array.isArray(data.pattern)
   )
-    throw Error("A version 1 LumaForge project is required.");
+    throw Error("A LumaForge version 1 or 2 project is required.");
   const project = { ...DEFAULT_PROJECT };
   for (const [key, value] of Object.entries(DEFAULT_PROJECT)) {
     if (key === "pattern" || key === "version" || data[key] === undefined)
@@ -42,6 +43,10 @@ export function parseProject(raw) {
       throw Error("Invalid project value for " + key);
     project[key] = data[key];
   }
+  // Version 1 cut the rear annulus. Preserve the printable design on import.
+  if (data.version === 1) project.lightExit = "rear";
+  else if (!["side", "rear"].includes(data.lightExit))
+    throw Error("Choose a sidewall or rear-face light exit.");
   if (
     !["round", "square"].includes(project.shape) ||
     !/^#[0-9a-f]{6}$/i.test(project.wallColor)

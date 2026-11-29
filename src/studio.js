@@ -474,6 +474,7 @@ function renderControls() {
       patternRange(a, ...spec);
     const l = fieldset(c, "Light source");
     lightSummary(l);
+    lightExitControl(l);
   } else if (section === "Housing") {
     const g = fieldset(c, "Enclosure");
     select(g, "Housing shape", "shape", [
@@ -545,6 +546,7 @@ function renderControls() {
     }
   } else if (section === "Light") {
     const g = fieldset(c, "Single LED");
+    lightExitControl(g);
     toggle(g, "Emitter enabled", project.led, toggleLED);
     range(g, "Brightness", "brightness", 0.1, 2, 0.05, "×");
     range(
@@ -588,6 +590,12 @@ function renderControls() {
     ])
       range(g, ...spec, "mm");
   }
+}
+function lightExitControl(parent) {
+  select(parent, "Light exits", "lightExit", [
+    ["side", "Sidewall"],
+    ["rear", "Rear face (original)"],
+  ]);
 }
 function lightSummary(g) {
   const item = el("div", "source-summary");
