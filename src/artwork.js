@@ -150,8 +150,8 @@ export function sanitizeSVG(source) {
       ?.trim()
       .split(/[\s,]+/)
       .map(Number);
-  const w = parseFloat(cleaned.getAttribute("width") ?? vb?.[2] ?? 256),
-    h = parseFloat(cleaned.getAttribute("height") ?? vb?.[3] ?? 256);
+  const w = parseFloat(cleaned.getAttribute("width") ?? String(vb?.[2] ?? 256)),
+    h = parseFloat(cleaned.getAttribute("height") ?? String(vb?.[3] ?? 256));
   if (
     !Number.isFinite(w) ||
     !Number.isFinite(h) ||

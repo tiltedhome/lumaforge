@@ -84,7 +84,7 @@ export function supportsParameter(pattern, key) {
     const namedTokens =
       source.replaceAll("δ", "delta").match(/[a-zA-Z][a-zA-Z0-9_]*/g) || [];
     return (
-      namedTokens.some(token => token === variable) &&
+      namedTokens.some((token) => token === variable) &&
       !Object.hasOwn(eq.parameters || {}, variable)
     );
   }

@@ -13,6 +13,14 @@
     "src/geometry.js",
     "src/optics.js",
     "src/patterns.js",
-    "src/expression.js"
+    "src/expression.js",
+    "src/artwork.js",
+    "src/exports.js",
+    "src/render-camera.js",
+    "src/render-materials.js",
+    "src/validation.js",
+    "src/previews.js",
+    "src/state.js",
+    "src/renderer.js"
   ]
 }
