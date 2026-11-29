@@ -38,6 +38,8 @@ For the 96 mm round housing, 0.4 mm nozzle, 0.2 mm layers, 0.9 mm minimum featur
 | 100 mm | 8.03 mm | 5.62 mm | 1.88 mm | 0.863% |
 | 144 mm | 16.09 mm | 8.79 mm | 3.41 mm | 0.221% |
 
+For the same lamp and print settings, a throw setting of 2× extends the main-axis band to 96 mm, where the radial and tangential stroke guides are 7.37 and 5.33 mm. At 6×, the band extends to 288 mm, and those estimates become 59.13 and 19.19 mm. Unobstructed irradiance at 288 mm is 0.0149% of the axial reference. These values quantify the resolution and brightness cost of the larger footprint.
+
 ## Fixture results
 
 Measured on a 257 × 257 wall field spanning ±180 mm with one emitter sample. A physically feasible half-annulus extends from 64 to 144 mm in the round housing. The rounded-square variant uses concentric rounded-square boundaries at the same half-widths. Both include all printed parts and all electronic occluders. The analysis excludes the opaque central housing footprint, which contains zero desired pixels in each fixture. All other raster samples count, including aperture edges. Round silhouette IoU is 0.99572. Square silhouette IoU is 0.99659.
