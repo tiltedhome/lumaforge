@@ -88,3 +88,18 @@ test("principal-axis reach, rounded-corner reach, and legacy projection differ",
   close(rear.far.penumbraMm, 4.8);
   close(rear.far.radialDetailMm, rear.far.tangentialDetailMm);
 });
+
+test("increasing sidewall throw exchanges detail and irradiance for reach", () => {
+  const short = projectionDetail({ throwRatio: 2 });
+  const long = projectionDetail({ throwRatio: 6 });
+  close(short.outerReachMm, 96);
+  close(long.outerReachMm, 288);
+  close(short.innerReachMm, long.innerReachMm);
+  close(long.far.radialMagnification, 9 * short.far.radialMagnification);
+  close(
+    long.far.tangentialMagnification,
+    3 * short.far.tangentialMagnification,
+  );
+  assert.ok(long.far.penumbraMm > short.far.penumbraMm);
+  assert.ok(long.far.relativeIrradiance < short.far.relativeIrradiance);
+});
