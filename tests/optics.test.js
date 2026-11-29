@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {buildGeometry, geometryDimensions} from '../src/geometry.js';
 import { renderProjection, analyzeProjection } from '../src/optics.js';
 
 function plate(x0, y0, x1, y1, z) {
@@ -112,3 +113,24 @@ test('diagnostics account for hidden targets without scoring them as achieved', 
   assert.equal(stats.stray,1);
   assert.equal(stats.visibleIoU,1/3);
 });
+
+for (const shape of ['round','square']) {
+  test('complete ' + shape + ' assembly projects a feasible half-annulus', t => {
+    const dims = geometryDimensions({shape});
+    // Independent signed-distance definition of the requested 2D footprint.
+    function inside(x,y,half) {
+      if (shape === 'round') return Math.hypot(x,y) < half;
+      const corner = half*dims.cornerRadius/dims.radius;
+      return Math.hypot(Math.max(0,Math.abs(x)-half+corner),
+        Math.max(0,Math.abs(y)-half+corner)) <= corner;
+    }
+    const target = (x,y) => x>0 && inside(x,y,140.8) && !inside(x,y,64);
+    const model = buildGeometry({shape},target);
+    const image = renderProjection(model,{extent:180,resolution:257,samples:1});
+    const check = analyzeProjection(image,target,{footprint:(x,y)=>inside(x,y,dims.radius)});
+    t.diagnostic(shape + ' complete-model IoU = '+check.visibleIoU+'; occluded desired pixels = '+check.occluded);
+    assert.equal(check.occluded,0);
+    assert.ok(check.desired>15000/2);
+    assert.ok(check.visibleIoU>=0.95);
+  });
+}
