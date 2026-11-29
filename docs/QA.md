@@ -18,7 +18,7 @@ The local HTTP build ran in Chromium 159.0.8154.6, Firefox 159.0 and WebKit 27.2
 
 Browser screenshots use a deterministic pattern and fixed virtual viewports. The six checked-in optical baselines cover round lit/unlit and square sectioned models on desktop and mobile at a downsampled width of 256 px. The per-pixel difference threshold is 0.18, with at most 1.5% changed pixels. Independent optical tests enforce the physical silhouette threshold. On renderer or geometry changes, inspect actual screenshots before intentionally replacing baselines. The full-browser HTML report retains successful captures plus failure video, screenshot and trace. [Desktop capture](screenshots/desktop.png) · [Mobile capture](screenshots/mobile.png)
 
-The workflow builds and uploads the Pages artifact after verification. GitHub denied repository creation in both requested namespaces during this session. Hosted Actions execution and the public deployment smoke test remain unverified.
+The workflow builds and uploads the Pages artifact after verification. The browser measurements below came from local release verification. Hosted results and the post-deployment illumination test are recorded in the [Pages workflow history](https://github.com/tiltedhome/lumaforge/actions/workflows/pages.yml).
 
 ## Measured performance
 

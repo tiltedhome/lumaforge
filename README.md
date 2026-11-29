@@ -48,7 +48,7 @@ npx --no-install playwright install --with-deps chromium firefox webkit
 npm run test:browser
 ```
 
-The production output is `dist/`. The Pages workflow verifies the build, retains test reports and sample models, uploads the static artifact, deploys from main and runs a live illumination smoke test. Select **GitHub Actions** as the repository's Pages source. This delivery includes the local Git history. GitHub denied the available integration permission to create a repository in either requested account, so the public repository and Pages URL are pending.
+The production output is `dist/`. The Pages workflow verifies the build, retains test reports and sample models, uploads the static artifact, deploys from main and runs a live illumination smoke test. Select **GitHub Actions** as the repository's Pages source. The public [source repository](https://github.com/tiltedhome/lumaforge) contains the project history. The [Pages workflow](https://github.com/tiltedhome/lumaforge/actions/workflows/pages.yml) reports the deployment URL and live smoke-test result after successful publication.
 
 ## Evidence and limitations
 

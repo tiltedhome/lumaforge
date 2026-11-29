@@ -16,7 +16,7 @@
 - [x] Provide a responsive mobile inspector sheet, desktop comparison and offline single-file build.
 - [x] Configure the locked CI, browser tests, accessibility checks, release artifacts, Pages deploy and post-deploy smoke test.
 - [x] Measure browser and computational performance; report software rendering/emulation separately from physical hardware.
-- [ ] Publish to GitHub Pages and run its live smoke test. Repository creation was refused for both requested owners.
+- [ ] Publish to GitHub Pages and run its live smoke test. Track the deploy job in the repository’s Pages workflow.
 - [ ] Qualify a printed lamp against a photographed wall target and measured component temperatures. No physical prototype was available.
 - [ ] Confirm sustained 60 FPS desktop / 30 FPS mobile on representative physical devices.
 
