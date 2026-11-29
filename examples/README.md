@@ -23,3 +23,9 @@ Run `node scripts/examples.js` from the repository root to reproduce both projec
 The shipped parts are also compared byte-for-byte with a new export in `node tests/surface-audit.test.js`. The same test performs a bounding-volume hierarchy triangle audit of each solid for crossing faces and coplanar area overlap at a 0.00001 mm screening tolerance.
 
 Each printed surface is also checked for a single closed triangle fan at each vertex. The horizontal slice audit verifies closed section loops through every nonempty print layer. Its independent reader checks the reported exact mass and time estimates against the signed volumes of the shipped STL facets.
+
+## Grayscale sidewall prototype
+
+The [translucent sleeve](grayscale-sleeve/sleeve.stl) varies continuously from the nominal 0.8 to 2.0 mm thickness settings. The [six-window opaque carrier](grayscale-sleeve/carrier.stl) uses the same [front cap](harmonic-bloom/front-cap.stl) and [wall mount](harmonic-bloom/wall-mount.stl) as the default 96 mm round design. Seat the sleeve inside the carrier before closing the cap. Print the sleeve upright in millimeters, using the slicer’s drop-to-bed command for its assembled Z offset. Check the filament first with the [line-width transmission coupon](calibration-coupon-0.4mm.stl).
+
+Run `node scripts/relief-example.js` to regenerate the two dedicated parts. Independent STL import found 38,400 sleeve triangles and 18,496 carrier triangles, closed vertex fans and positive signed volumes. All 340 sampled layers produced closed slice contours at 0.2 mm layer height. These measurements verify the files. Material transmission, mechanical capture and thermal behavior need prototype testing.
