@@ -13,6 +13,7 @@ export function drawPattern(
   pattern,
   {
     grid = true,
+    background = "#1b1d1a",
     color = swatches[0],
     width = 270,
     height = 130,
@@ -23,7 +24,7 @@ export function drawPattern(
   canvas.height = height;
   const ctx = canvas.getContext("2d"),
     field = createPattern(pattern);
-  ctx.fillStyle = "#1b1d1a";
+  ctx.fillStyle = background;
   ctx.fillRect(0, 0, width, height);
   if (grid) {
     ctx.strokeStyle = "#2a2c27";

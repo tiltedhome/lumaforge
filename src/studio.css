@@ -1295,3 +1295,16 @@ summary {
     display: none;
   }
 }
+#stage-error {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 54px;
+  padding: 10px 14px;
+  background: #30281c;
+  border: 1px solid #ad8954;
+  border-radius: 6px;
+  color: #ffe1ac;
+  font-size: 12px;
+  line-height: 1.4;
+}

@@ -1,6 +1,7 @@
 import { icon, icons } from "./icons.js";
 import { PRESETS, supportsParameter, createPattern } from "./patterns.js";
 import { geometryDimensions } from "./geometry.js";
+import { lightColor } from "./render-materials.js";
 import { createRenderer } from "./renderer.js";
 import {
   DEFAULT_PROJECT,
@@ -121,6 +122,7 @@ function update(
 function schedule(immediate = false) {
   dirty = true;
   generationError = "";
+  $("#stage-error").hidden = true;
   $("#stage").classList.add("loading");
   revision++;
   clearTimeout(timer);
@@ -141,7 +143,7 @@ function schedule(immediate = false) {
           $("#stage").classList.toggle("loading", !!data.intermediate);
           if (data.error) {
             generationError = data.error;
-            notify(data.error);
+            showGenerationError(data.error);
             return;
           }
           result = data;
@@ -153,7 +155,7 @@ function schedule(immediate = false) {
         worker.onerror = (e) => {
           generationError = "Generation failed. Change a parameter to retry.";
           $("#stage").classList.remove("loading");
-          notify(generationError);
+          showGenerationError(generationError);
           worker?.terminate();
           worker = null;
           console.error(e.message);
@@ -164,6 +166,13 @@ function schedule(immediate = false) {
     },
     immediate ? 0 : 90,
   );
+}
+function showGenerationError(message) {
+  const alert = $("#stage-error");
+  alert.textContent =
+    (result ? "Showing the previous preview. " : "Preview unavailable. ") +
+    message;
+  alert.hidden = false;
 }
 function refreshScene() {
   if (result && ["Projection", "Model"].includes(view))
@@ -886,7 +895,8 @@ function exportDialog() {
       width: 768,
       height: 768,
       fit: 1,
-      color: "#ffffff",
+      background: "#ffffff",
+      color: "#000000",
     });
     download(
       await new Promise((r) => c.toBlob(r)),
@@ -894,7 +904,7 @@ function exportDialog() {
       "image/png",
     );
   });
-  action(body, "Projection PNG", "PNG", () => {
+  function projectionImage() {
     if (dirty || !result) throw Error("Wait for the current projection.");
     const { width, height, irradiance, peak } = result.illumination,
       c = el("canvas");
@@ -902,12 +912,41 @@ function exportDialog() {
     c.height = height;
     const ctx = c.getContext("2d"),
       im = ctx.createImageData(width, height);
+    const rgb = lightColor(project.temperature);
     irradiance.forEach((v, i) => {
       const n = project.led ? Math.sqrt(v / (peak || 1)) : 0;
-      im.data.set([255 * n, 184 * n, 102 * n, 255], i * 4);
+      for (let channel = 0; channel < 3; channel++)
+        im.data[i * 4 + channel] = 255 * rgb[channel] * n;
+      im.data[i * 4 + 3] = 255;
     });
     ctx.putImageData(im, 0, 0);
-    c.toBlob((blob) => download(blob, slug() + "-irradiance.png", "image/png"));
+    return c;
+  }
+  action(body, "Projection PNG", "PNG", () =>
+    projectionImage().toBlob((blob) =>
+      download(blob, slug() + "-irradiance.png", "image/png"),
+    ),
+  );
+  action(body, "Projection SVG", "SVG", () => {
+    const image = projectionImage(),
+      size = 2 * result.illumination.extent;
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' +
+      size +
+      'mm" height="' +
+      size +
+      'mm" viewBox="0 0 ' +
+      image.width +
+      " " +
+      image.height +
+      '"><title>Normalized projected irradiance</title><image width="' +
+      image.width +
+      '" height="' +
+      image.height +
+      '" href="' +
+      image.toDataURL("image/png") +
+      '"/></svg>';
+    download(svg, slug() + "-irradiance.svg", "image/svg+xml");
   });
   action(body, "Project JSON", "JSON", jsonExport);
 }
