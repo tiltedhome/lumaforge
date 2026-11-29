@@ -22,7 +22,7 @@ test("split comparison uses a distinct canvas and named presets restore the orig
   expect(halves[0] / halves[1]).toBeCloseTo(0.5, 2);
   await page.locator("#browse").click();
   await page.getByRole("button", { name: "Saved presets" }).click();
-  await page.getByLabel("Preset name").fill("My bloom");
+  await page.getByLabel("Preset name").fill("My fan");
   await page.getByRole("button", { name: "Save current" }).click();
   await page.locator("#close").click();
   await page
@@ -32,8 +32,8 @@ test("split comparison uses a distinct canvas and named presets restore the orig
   await expect(page.locator("h1")).toHaveText("Orbital resonance");
   await page.locator("#browse").click();
   await page.getByRole("button", { name: "Saved presets" }).click();
-  await page.getByRole("button", { name: "My bloom" }).click();
-  await expect(page.locator("h1")).toHaveText("Harmonic bloom");
+  await page.getByRole("button", { name: "My fan" }).click();
+  await expect(page.locator("h1")).toHaveText("Radial fan");
 });
 test("mobile bottom sheet edits the active housing and returns to the projection", async ({
   page,

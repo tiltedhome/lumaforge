@@ -73,6 +73,13 @@ try {
       startupMs: startup,
       ...result,
     });
+    if (name === "mobile") {
+      await p.getByRole("button", { name: "Light path", exact: true }).click();
+      const dialog = p.locator("#dialog");
+      await dialog.locator("svg").first().waitFor();
+      await p.screenshot({ path: "docs/screenshots/mobile-light-path.png" });
+      await dialog.locator("#close").click();
+    }
     // Reopen the default perspective without the last orbit or its reduced raster.
     await p.reload();
     await p

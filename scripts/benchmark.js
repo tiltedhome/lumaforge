@@ -5,7 +5,7 @@ import { buildGeometry, geometryDimensions } from "../src/geometry.js";
 import { createPattern } from "../src/patterns.js";
 import { renderProjection } from "../src/optics.js";
 import { encodeSTL } from "../src/exports.js";
-import { DEFAULT_PROJECT } from "../src/state.js";
+import { freshProject } from "../src/state.js";
 
 const report = {
   date: new Date().toISOString(),
@@ -20,9 +20,9 @@ const report = {
 const round = (n) => Math.round(n * 100) / 100;
 for (const shape of ["round", "square"]) {
   const measurements = [];
+  const project = { ...freshProject(), shape };
   for (let run = 0; run < 3; run++) {
     const start = performance.now();
-    const project = { ...DEFAULT_PROJECT, shape };
     const size = geometryDimensions(project).wallRadius;
     const p = createPattern(project.pattern);
     const model = buildGeometry(project, (x, y) => p(x / size, y / size));
@@ -55,7 +55,7 @@ for (const shape of ["round", "square"]) {
   }
   report.fixtures.push({
     shape,
-    pattern: DEFAULT_PROJECT.pattern.id,
+    pattern: project.pattern.id,
     previewResolution: 384,
     precisionResolution: 512,
     previewSamples: 4,

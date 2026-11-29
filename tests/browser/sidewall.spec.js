@@ -15,12 +15,15 @@ test("the opening camera reveals physical cuts in the opaque side shell", async 
   await expect(page.locator("#views button")).toHaveCount(4);
   await expect(page.locator("#stage")).not.toHaveClass(/loading/);
   const results = await page.evaluate(async () => {
-    const { buildGeometry, geometryDimensions } =
-      await import("./src/geometry.js");
-    const { createPattern } = await import("./src/patterns.js");
-    const { renderProjection } = await import("./src/optics.js");
-    const { createRenderer } = await import("./src/renderer.js");
-    const { DEFAULT_PROJECT } = await import("./src/state.js");
+    const entry = document.querySelector('script[type="module"][src]').src;
+    // Resolve from the visible app so the fixture follows its published graph.
+    const runtime = (name) => import(new URL(name, entry).href);
+    const { buildGeometry, geometryDimensions } = await runtime("geometry.js");
+    const { createPattern } = await runtime("patterns.js");
+    const { renderProjection } = await runtime("optics.js");
+    const { createRenderer } = await runtime("renderer.js");
+    const { prepareSurfaceLighting } = await runtime("surface-light.js");
+    const { freshProject } = await runtime("state.js");
     const area = document.querySelector("#scene").getBoundingClientRect();
     const canvas = document.createElement("canvas");
     canvas.style.cssText =
@@ -44,13 +47,15 @@ test("the opening camera reveals physical cuts in the opaque side shell", async 
     const metrics = [];
     try {
       for (const shape of ["round", "square"]) {
-        const project = { ...DEFAULT_PROJECT, shape };
+        const project = { ...freshProject(), shape };
         const d = geometryDimensions(project),
           p = createPattern(project.pattern);
         const open = buildGeometry(project, (x, y) =>
           p(x / d.wallRadius, y / d.wallRadius),
         );
         const sealed = buildGeometry(project, () => false);
+        prepareSurfaceLighting(open, project.emitterSize);
+        prepareSurfaceLighting(sealed, project.emitterSize);
         const illumination = renderProjection(open, {
           extent: d.wallRadius * (shape === "square" ? 1.48 : 1.16),
           resolution: 384,
@@ -72,10 +77,40 @@ test("the opening camera reveals physical cuts in the opaque side shell", async 
             )
               changed++;
           }
+          let litAperturePixels = 0;
+          if (view === "projection") {
+            // A zero wall field removes rays returning from the wall. Subtract
+            // LED-off from LED-on for each housing to remove ambient shading.
+            // The sealed control then removes directly lit surfaces visible
+            // in both housings, leaving light revealed by the physical cuts.
+            const blankWall = {
+              ...illumination,
+              data: new Float32Array(illumination.data.length),
+              peak: 0,
+            };
+            const direct = [];
+            for (const geometry of [open, sealed]) {
+              for (const led of [true, false]) {
+                renderer.update({
+                  project: { ...project, led },
+                  geometry,
+                  illumination: blankWall,
+                  view,
+                });
+                direct.push(await pixels());
+              }
+            }
+            for (let i = 0; i < direct[0].length; i += 4) {
+              const excess =
+                direct[0][i] - direct[1][i] - direct[2][i] + direct[3][i];
+              if (excess > 12) litAperturePixels++;
+            }
+          }
           metrics.push({
             shape,
             view,
             changed,
+            litAperturePixels,
             capture: [probe.width, probe.height],
             viewportCSS: [area.width, area.height],
             backend: canvas.dataset.renderer,
@@ -100,5 +135,10 @@ test("the opening camera reveals physical cuts in the opaque side shell", async 
       m.changed,
       m.shape + " " + m.view + " aperture pixels",
     ).toBeGreaterThan(m.view === "model" ? 500 : 100);
+    if (m.view === "projection")
+      expect(
+        m.litAperturePixels,
+        m.shape + " directly illuminated opening",
+      ).toBeGreaterThan(125);
   }
 });
