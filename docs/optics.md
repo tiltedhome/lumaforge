@@ -71,3 +71,22 @@ Open **Light path** in Projection to inspect a vertical section through the emit
 **Auto section** uses the computed transmission field to choose a radial plane. The angle slider lets you inspect any azimuth independently. Within that plane, each triangle intersection is a line segment. Projecting the segment from the die center gives a blocked interval on the wall. The diagram chooses up to twelve representative rays within the remaining open intervals and checks their paths against the section before drawing them. A dashed blocked ray terminates at its first physical intersection. Disabling the emitter removes both types of ray. A fully opaque section can show zero transmitted paths even when a different azimuth is illuminated.
 
 The diagram describes center-source geometry. Ray count and line color are display conventions. Use Projection and Manufacturing for finite-source intensity and silhouette coverage. The section regression tests check its rays against an independent three-dimensional triangle intersection on both shapes and both exit modes, including a deliberately inconsistent all-bright input field over a sealed housing.
+
+## Flower of life edge measurements
+
+The shared Flower of life project has a 52 mm housing depth, a 40 mm emitter height, a 1.6 mm effective die, a refined 64-row × 672-sector sidewall, and interior edge relief. The standard 44 mm housing and 32 mm emitter use 26 rows × 336 sectors. The taller sleeve gives the same target band more physical height for the cut.
+
+The following comparisons use a fixed 384 × 384 wall raster, the same 0.9 mm web constraint, and independent mathematical circles on a triangular lattice. The round field spans ±167.04 mm and the square field ±213.12 mm. Visible-wall scores count every visible pixel in the field. Reachable-band scores restrict the comparison to the annulus permitted by the sleeve, using the rounded-square annulus for that housing. Thresholded finite-source scores use at least half of the 16 emitter samples.
+
+| Housing and settings | Point, visible wall | Point, reachable band | Finite source, visible wall | Finite source, reachable band |
+| --- | ---: | ---: | ---: | ---: |
+| Round, standard | 0.5037 | 0.7244 | 0.5086 | 0.7289 |
+| Round, taller and refined | 0.5273 | 0.7598 | 0.5311 | 0.7626 |
+| Square, standard | 0.5692 | 0.7448 | 0.5739 | 0.7496 |
+| Square, taller and refined | 0.5862 | 0.7692 | 0.5883 | 0.7708 |
+
+An isolated circular aperture separates mesh faceting from the emitter and the screen. The test projects the outer throat's actual facet edges onto a 19.7 mm radius circle centered at (101, 7) mm on the wall. The standard contour has 68 edges and 0.07186 mm length-weighted RMS radial error. The refined contour has 136 edges and 0.02264 mm RMS error. The Flower pattern also contains structural bridges. In the taller example the narrowest sampled webs measure 0.902 mm round and 0.901 mm square. Some opening tips taper below 0.06 mm and may close in a physical print.
+
+Enlarging the interior mouths while keeping the 0.8 mm outer land preserved the point-source image on both taller housings at 384 × 384 across ±160 mm. The 16-sample integrated irradiance increased by 0.238% round and 0.256% square compared with the same meshes with relief disabled. The finite die still spreads the projected edges. On the taller round example, transmission error averaged 0.0784 at four samples and 0.0262 at 16 samples across partially illuminated pixels, relative to an 8 × 8 emitter-sample reference on the same wall grid. A higher-resolution preview can render this transition more smoothly without changing the printable throat.
+
+Run `node tests/flower-optics.test.js` for the controlled contour, quadrature, exact point-source preservation and taller-chamber regression fixtures.
