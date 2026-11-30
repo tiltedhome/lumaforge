@@ -72,6 +72,7 @@ let comparing = false,
   animating = false;
 const reachSelection = { radius: null };
 let refreshReach;
+let refreshSidewall;
 const currentGeometry = () =>
   result?.revision === revision ? result.geometry : null;
 function openCoupon() {
@@ -152,6 +153,7 @@ function update(
   if (rebuild) schedule();
   else refreshScene();
   refreshReach?.();
+  refreshSidewall?.();
 }
 function schedule(immediate = false) {
   dirty = true;
@@ -494,6 +496,7 @@ function advanced(parent, title = "Advanced parameters") {
 }
 function renderControls() {
   refreshReach = null;
+  refreshSidewall = null;
   const c = $("#controls");
   c.replaceChildren();
   if (section === "Pattern") {
@@ -594,21 +597,19 @@ function renderControls() {
           "Refined samples the actual cuts more closely. Edge relief widens the inside of each cut where space allows, while keeping a printable lip at the outside.",
         ),
       );
-      const d = geometryDimensions(project);
       const grow = btn("Make pattern band taller", () =>
         update({ depth: project.depth + 8, emitterZ: project.emitterZ + 8 }),
       );
-      grow.disabled = project.depth > 67 || project.emitterZ > 52;
       const actions = el("div", "aux-actions");
+      const hint = el("p", "note");
       actions.append(grow);
-      detail.append(
-        actions,
-        el(
-          "p",
-          "note",
-          `The cut band is ${(d.zOuterMax - d.zOuterMin).toFixed(1)} mm tall. Adding depth and raising the LED together gives the cuts more room at the same wall reach. For more room around the perimeter, increase the diameter or width.`,
-        ),
-      );
+      detail.append(actions, hint);
+      refreshSidewall = () => {
+        const d = geometryDimensions(project);
+        grow.disabled = project.depth > 67 || project.emitterZ > 52;
+        hint.textContent = `The cut band is ${(d.zOuterMax - d.zOuterMin).toFixed(1)} mm tall. Adding depth and raising the LED together gives the cuts more room at the same outer wall reach. For more room around the perimeter, increase the diameter or width.`;
+      };
+      refreshSidewall();
     }
     select(
       g,
@@ -1341,5 +1342,6 @@ if (example) {
 cards();
 updateHeader();
 chooseView("Projection");
-if (exampleId === "moon-phases") renderer.setCamera("front");
+if (exampleId === "moon-phases" || exampleId === "flower")
+  renderer.setCamera("front");
 schedule(true);
