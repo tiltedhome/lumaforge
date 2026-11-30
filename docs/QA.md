@@ -4,7 +4,7 @@
 
 Use Node 24 and Python 3. A clean install of the locked 86 development packages completed. npm audit reported zero known vulnerabilities on 2026-11-29. Install the development graph with `npm ci --ignore-scripts`, run `npm run check` and `npm run build`, then install browsers with `npx --no-install playwright install --with-deps chromium firefox webkit`. Run `npm run test:browser` for the browser matrix. Without a PLAYWRIGHT_BASE_URL, the test runner serves the production build. To verify a Pages subpath, set the variable to its full URL, including its trailing slash. The offline verifier opens the generated single-file application with network requests disabled.
 
-Run `npm run benchmark` to time the geometry, 384² four-sample preview, 512² sixteen-sample precision image, and binary STL encoding. Each shape gets three consecutive runs. Timing is wall time within a Node process. Resident set size includes all allocations held by that process. `scripts/browser-benchmark.js` measures navigation to a ready model and keyboard orbit frame intervals. It accepts the same PLAYWRIGHT_BASE_URL variable.
+Run `npm run benchmark` to time the geometry, worker’s viewport-sized four-sample preview, sixteen-sample precision image and binary STL encoding. Each shape gets three consecutive runs. A physical short edge of at most 640 px uses 512² for preview and 768² for precision. Above 640 px these fields use 768² and 1024². Timing is wall time within a Node process. Resident set size includes all allocations held by that process. `scripts/browser-benchmark.js` measures navigation to a ready model and keyboard orbit frame intervals. It accepts the same PLAYWRIGHT_BASE_URL variable.
 
 ## Numerical verification
 
@@ -32,18 +32,22 @@ The workflow builds and uploads the Pages artifact after verification. The brows
 
 Node 24.22.3 on Linux x64, Intel Xeon Platinum 8573C. Median wall time of three consecutive kernel pipeline runs per housing using the Radial fan starter. Timings exclude UI, structured-clone delivery, mechanical validation and downloading the bytes. Raw per-run results are in `reports/benchmark.json`.
 
-| Housing | Solid generation | Interactive irradiance | Precision irradiance | STL encoding | STL bytes |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Round | 363.99 ms | 85.49 ms | 263.17 ms | 31.39 ms | 3,279,484 |
-| Square | 277.61 ms | 180.26 ms | 438.13 ms | 28.79 ms | 3,365,884 |
+| Housing | Solid generation | Preview 512² | Precision 768² | Preview 768² | Precision 1024² | STL encoding | STL bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Round | 185.89 ms | 81.68 ms | 315.54 ms | 85.51 ms | 410.68 ms | 21.33 ms | 3,279,484 |
+| Square | 163.92 ms | 61.48 ms | 451.72 ms | 82.83 ms | 404.69 ms | 27.00 ms | 3,365,884 |
 
-Chromium WebGL2 used the ANGLE/Vulkan SwiftShader software adapter on a shared CPU. Navigation to an illuminated model took 1.616 s at 1440×900 and 1.523 s at 390×844. During 32 alternating camera-orbit frames, the desktop run measured 13.72 FPS and the mobile emulation measured 11.50 FPS. Their 95th-percentile frame intervals were 150 and 183 ms respectively. Chromium reported 10.0 and 10.0 MB of JS heap. Physical desktop and mobile GPU performance still needs measurement against the 60/30 FPS targets. Raw observations are in `reports/browser-performance.json`.
+The earlier Radial fan release at `2af7c3b` used the ANGLE/Vulkan SwiftShader software adapter on a shared CPU. Navigation to an illuminated model took 1.616 s at 1440×900 and 1.523 s at 390×844. During 32 alternating camera-orbit frames, the desktop run measured 13.72 FPS and the mobile emulation measured 11.50 FPS. Their 95th-percentile frame intervals were 150 and 183 ms respectively. Chromium reported 10.0 and 10.0 MB of JS heap. Physical desktop and mobile GPU performance still needs measurement against the 60/30 FPS targets. Raw observations are in `reports/browser-performance.json`.
 
 ## Published release identity
 
 The Pages build assigns the browser application a SHA-256 fingerprint of its sorted HTML, module, stylesheet and image paths and bytes. Both the lamp studio and relief editor keep stable entry URLs. Each built HTML document loads assets under `./releases/<fingerprint>/`. Relative module imports and nested worker URLs inherit the same fingerprint. An old HTML document whose versioned module has expired retries the document URL once with a fresh query. Browser history, downloads and project storage continue to use the project origin. Open a project JSON to reproduce a saved design.
 
 Select **GitHub Actions** as the repository's Pages source to publish the verified artifact. GitHub's branch publisher also serves the repository root when Pages is configured for a legacy branch source. That mode serves source modules at stable URLs and may cache an older release for its 600-second freshness interval. The deployed workflow compares the public HTML and every runtime asset byte-for-byte with the checkout, recognizes either publisher, and retries stale responses for up to eleven minutes. Its output identifies the active publisher and fingerprint. To rerun the same check against a URL from the matching checkout, use `node scripts/verify-publication.js https://tiltedhome.github.io/lumaforge/`.
+
+## Aperture detail, edge relief and band height
+
+The browser fixture downloads four binary housing STLs from the same Radial fan project. An independent reader sums the signed tetrahedra and checks the actual top surface. Standard used 39,024 facets and Refined used 124,208 with the same 42 mm top. Enabling edge relief removed 43.65 mm³ of material from the refined shell. Making its band taller raised the top surface to 50 mm. The journey also checks that the temporary Flower of life example produces illuminated wall pixels and leaves the edited project's settings intact. Desktop Chromium and emulated Chromium and WebKit phones passed the download and reload checks.
 
 ## Grayscale sleeve inspection
 
