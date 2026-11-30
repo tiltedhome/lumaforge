@@ -7,7 +7,7 @@ import { auditSidewall } from "../scripts/sidewall-audit.js";
 import { auditSurface } from "../scripts/surface-audit.js";
 import { buildGeometry, geometryDimensions } from "../src/geometry.js";
 import { createPattern } from "../src/patterns.js";
-import { freshProject } from "../src/state.js";
+import { freshProject, parseProject } from "../src/state.js";
 import { encodeSTL } from "../src/exports.js";
 
 const run = promisify(execFile);
@@ -27,7 +27,7 @@ test("surface audit distinguishes intersecting, just touching and separated copl
 for (const slug of ["harmonic-bloom", "square-resonance", "radial-fan"]) {
   test(`shipped ${slug} parts reproduce from the project and have no detected crossing faces`, async () => {
     const dir = `examples/${slug}`;
-    const project = JSON.parse(readFileSync(`${dir}/project.json`, "utf8"));
+    const project = parseProject(readFileSync(`${dir}/project.json`, "utf8"));
     if (slug === "radial-fan") assert.deepEqual(project, freshProject());
     assert.equal(project.version, 2);
     assert.equal(project.lightExit, "side");

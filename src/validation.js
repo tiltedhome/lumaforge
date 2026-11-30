@@ -93,6 +93,16 @@ export function manufacturingReport(geometry, project = {}) {
     p.thickness >= 2 * p.nozzle ? "pass" : "warn",
     `${p.thickness} mm nominal wall · ${p.nozzle} mm nozzle`,
   );
+  if (geometry.mask?.sidewall && p.edgeRelief) {
+    const lip = geometry.mask.edgeLipMm;
+    check(
+      "Aperture edge relief",
+      lip ? "pass" : "warn",
+      lip
+        ? `${lip.toFixed(2)} mm outer lip along relieved edges. Interior cuts retain the sampled minimum web where possible. Check lip toolpaths in the slicer.`
+        : "The sleeve has no edges with enough room for relief at the current nozzle and minimum web settings.",
+    );
+  }
   check(
     "Layer height",
     p.layerHeight <= 0.8 * p.nozzle ? "pass" : "warn",

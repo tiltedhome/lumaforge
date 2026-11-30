@@ -42,14 +42,22 @@ function btn(label, fn, cls = "toolbtn") {
 }
 const entry = new URLSearchParams(location.search);
 const exampleId = entry.get("example");
-const example = ["radial-fan", "moon-phases"].includes(exampleId);
+const example = ["radial-fan", "moon-phases", "flower"].includes(exampleId);
 let inspectOnLoad = entry.get("inspect") === "path";
 let project = example ? freshProject() : await loadProject(),
   view = "Projection",
   section = "Pattern",
   precision = false,
   cameraName = "Perspective";
-if (example) project.pattern.id = exampleId;
+if (example) {
+  project.pattern.id = exampleId;
+  if (exampleId === "flower") {
+    project.apertureDetail = "refined";
+    project.emitterZ = 40;
+    project.depth = 52;
+    project.edgeRelief = true;
+  }
+}
 let revision = 0,
   timer,
   worker,
@@ -570,6 +578,38 @@ function renderControls() {
       range(g, "Corner radius", "cornerRadius", 0, 30, 0.5, "mm");
     range(g, "Depth", "depth", 36, 75, 1, "mm");
     range(g, "Wall thickness", "thickness", 1, 4, 0.1, "mm");
+    if (project.lightExit === "side") {
+      const detail = fieldset(c, "Sidewall pattern");
+      select(detail, "Aperture detail", "apertureDetail", [
+        ["standard", "Standard"],
+        ["refined", "Refined"],
+      ]);
+      toggle(detail, "Relieve aperture edges", project.edgeRelief, (value) =>
+        update({ edgeRelief: value }),
+      );
+      detail.append(
+        el(
+          "p",
+          "note",
+          "Refined samples the actual cuts more closely. Edge relief widens the inside of each cut where space allows, while keeping a printable lip at the outside.",
+        ),
+      );
+      const d = geometryDimensions(project);
+      const grow = btn("Make pattern band taller", () =>
+        update({ depth: project.depth + 8, emitterZ: project.emitterZ + 8 }),
+      );
+      grow.disabled = project.depth > 67 || project.emitterZ > 52;
+      const actions = el("div", "aux-actions");
+      actions.append(grow);
+      detail.append(
+        actions,
+        el(
+          "p",
+          "note",
+          `The cut band is ${(d.zOuterMax - d.zOuterMin).toFixed(1)} mm tall. Adding depth and raising the LED together gives the cuts more room at the same wall reach. For more room around the perimeter, increase the diameter or width.`,
+        ),
+      );
+    }
     select(
       g,
       "Housing finish",
@@ -651,7 +691,7 @@ function renderControls() {
       false,
     );
     range(g, "Emitting area width", "emitterSize", 0, 3.5, 0.1, "mm");
-    range(g, "Emitter height", "emitterZ", 22, 40, 0.5, "mm");
+    range(g, "Emitter height", "emitterZ", 22, 60, 0.5, "mm");
     range(g, "Beam angle (FWHM)", "beamAngle", 60, 175, 1, "°");
     const reach = fieldset(c, "Projection reach & detail");
     if (project.lightExit === "side")

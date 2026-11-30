@@ -18,6 +18,8 @@ The web distribution serves `index.html` at its root. For a local preview, serve
 
 Choose **Moon phases** in the pattern library for a clockwise lunar cycle. Its [standalone example](https://tiltedhome.github.io/lumaforge/?example=moon-phases) opens in front view.
 
+Under **Housing → Sidewall pattern**, choose **Refined** to sample curved cuts more densely in the exported mesh. **Relieve aperture edges** opens the interior of each cut where the surrounding web has room, leaving a printable outer lip. **Make pattern band taller** increases the housing depth and LED height together so the housing has more axial room for the same wall coverage. [Try the taller, refined Flower of life](https://tiltedhome.github.io/lumaforge/?example=flower)
+
 **Grayscale relief** opens a separate designer for a removable, variable-thickness sidewall sleeve and its windowed carrier. Import a grayscale image or try the procedural example. Compare the printable thickness map with the estimated direct light on the wall, then download the sleeve and carrier. Measure transmission for the chosen filament using the [0.4 mm calibration coupon](examples/calibration-coupon-0.4mm.stl) and [measurement guide](docs/CALIBRATION_COUPON.md). [Open the relief designer](https://tiltedhome.github.io/lumaforge/relief.html)
 
 **Projection reach** adjusts the physical opening heights. On the default round lamp the outer radius can go from 96 to 288 mm. A 0.4 mm nozzle can produce thin perimeters. At 100 mm radius, the default opaque-stencil design has conservative stroke estimates of 5.62 mm tangentially and 8.03 mm radially. Source size, the angle to the wall and the sampled sleeve geometry all affect the result. [Detail estimates and assumptions](docs/optics.md)

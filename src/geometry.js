@@ -36,6 +36,8 @@ export const GEOMETRY_DEFAULTS = Object.freeze({
   cableAngle: 270,
   minFeature: 0.9,
   bridgeWidth: 1.2,
+  apertureDetail: "standard",
+  edgeRelief: false,
 });
 
 const tau = Math.PI * 2;
@@ -44,9 +46,11 @@ const clamp = (x, low, high) => Math.max(low, Math.min(high, x));
 export function geometryDimensions(project = {}) {
   const p = { ...GEOMETRY_DEFAULTS, ...project };
   for (const key of Object.keys(GEOMETRY_DEFAULTS)) {
-    if (key !== "shape" && key !== "lightExit" && !Number.isFinite(p[key]))
+    if (typeof GEOMETRY_DEFAULTS[key] === "number" && !Number.isFinite(p[key]))
       throw new Error("Invalid dimension: " + key);
   }
+  if (!["standard", "refined"].includes(p.apertureDetail))
+    throw new Error("Invalid aperture detail.");
   const radius = (p.shape === "square" ? p.width : p.diameter) / 2;
   const inner = p.mountDiameter / 2;
   const thickness = p.thickness;
@@ -142,6 +146,7 @@ export function geometryDimensions(project = {}) {
     flare,
     apertureRadius,
     wallRadius: sidewall ? p.throwRatio * radius : 4 * apertureRadius,
+    nozzle: clamp(Number(project.nozzle) || 0.4, 0.1, 2),
   };
 }
 
@@ -284,13 +289,23 @@ function repairMask(cells, n, rows, bridgeCells) {
 
 // Fit a dual contour to transitions between neighboring mask samples. Each vertex
 // is shared by all adjacent faces, and the far-plane vertex uses the same ray.
-function fitContour(cells, original, n, layers, center, target, crossings) {
+function fitContour(
+  cells,
+  original,
+  n,
+  layers,
+  center,
+  target,
+  crossings,
+  refined,
+) {
   const offsets = new Map();
   const at = (j, i) => j * n + ((i + n) % n);
   function edgeCross(a, b) {
     const ai = at(...a),
       bi = at(...b),
       key = Math.min(ai, bi) * cells.length + Math.max(ai, bi);
+    if (original[ai] !== cells[ai] || original[bi] !== cells[bi]) return 0.5;
     if (crossings.has(key)) {
       const saved = crossings.get(key);
       return ai < bi ? saved : 1 - saved;
@@ -319,7 +334,11 @@ function fitContour(cells, original, n, layers, center, target, crossings) {
         [j - 1, i],
       ];
       // Synthetic bridge positions remain fixed.
-      if (corners.some((c) => original[at(...c)] !== cells[at(...c)])) continue;
+      if (
+        !refined &&
+        corners.some((c) => original[at(...c)] !== cells[at(...c)])
+      )
+        continue;
       let row = 0,
         col = 0,
         hits = 0;
@@ -453,7 +472,7 @@ function edgeSeparation(p, q, r, s) {
 
 // Inspect whole runs between opposing material boundaries. Testing both sleeve
 // skins captures the smaller actual width after radial taper and contour fitting.
-function sleeveWidths(cells, n, layers, index, point, minimum) {
+function sleeveWidths(cells, n, layers, index, point, minimum, protect = null) {
   const stripMin = [Infinity, Infinity],
     grow = new Set();
   function inspect(value, ids, left, right) {
@@ -467,6 +486,7 @@ function sleeveWidths(cells, n, layers, index, point, minimum) {
     }
     stripMin[value] = Math.min(stripMin[value], width);
     if (value && width < minimum + 0.001) {
+      if (protect) for (const [j, i] of ids) protect.add(index(j, i));
       // Grow into both adjoining open cells on very narrow ligaments. Otherwise
       // grow toward the preceding side only, bounding projected area loss.
       grow.add(left);
@@ -514,7 +534,7 @@ function sleeveWidths(cells, n, layers, index, point, minimum) {
 
 function makeHousing(d, target) {
   const feature = Math.max(d.sidewall ? 0.4 : 0.5, d.minFeature);
-  const n = d.sidewall
+  const standardSectors = d.sidewall
     ? 8 *
       clamp(
         Math.ceil((tau * d.radius) / feature / 8),
@@ -527,13 +547,16 @@ function makeHousing(d, target) {
         8,
         32,
       );
-  const layers = d.sidewall
+  const standardLayers = d.sidewall
     ? clamp(Math.ceil((d.zOuterMax - d.zOuterMin) / (0.58 * feature)), 8, 72)
     : clamp(
         Math.floor((d.apertureRadius - d.inner - d.thickness) / feature),
         5,
         72,
       );
+  const refined = d.sidewall && d.apertureDetail === "refined";
+  const n = refined ? Math.min(1024, 2 * standardSectors) : standardSectors;
+  const layers = refined ? Math.min(128, 2 * standardLayers) : standardLayers;
   const ring = makeRing(d, n),
     builder = new MeshBuilder("Housing");
   const bore = d.inner - d.thickness + d.clearance;
@@ -577,7 +600,7 @@ function makeHousing(d, target) {
           ((tau * (d.sidewall ? d.radius - d.thickness : start)) / n),
       ),
       1,
-      8,
+      refined ? 16 : 8,
     ),
   );
   const index = (j, i) => j * n + ((i + n) % n);
@@ -596,6 +619,7 @@ function makeHousing(d, target) {
       centers,
       target,
       crossings,
+      refined,
     );
     const fitted = near.slice();
     for (const [k, [dy, dx]] of offsets) {
@@ -656,10 +680,10 @@ function makeHousing(d, target) {
     // fitted wall ray with the two homothetic sleeve profiles. All vertices on
     // corresponding faces scale about S, so their complete triangular surfaces
     // transmit the same point-source pencil, including rays along either edge.
-    function sideVertex(p, k, innerFace) {
+    function sideVertex(p, k, depth) {
       const j = Math.floor(k / n),
         i = k % n,
-        rad = d.radius - (innerFace ? d.thickness : 0);
+        rad = d.radius - depth;
       if (j === 0 || j === rows)
         return ring(i, rad, j === 0 ? d.zNear : upperBand);
       const wallR = 4 * Math.hypot(p[0], p[1]),
@@ -673,11 +697,9 @@ function makeHousing(d, target) {
       return [r * ux, r * uy, d.emitterZ * (1 - r / wallR)];
     }
     const facing = d.sidewall
-      ? fitted.map((q, k) => sideVertex(q, k, true))
+      ? fitted.map((q, k) => sideVertex(q, k, d.thickness))
       : fitted;
-    const away = d.sidewall
-      ? fitted.map((q, k) => sideVertex(q, k, false))
-      : far;
+    const away = d.sidewall ? fitted.map((q, k) => sideVertex(q, k, 0)) : far;
     function point(j, i, top) {
       return (top ? facing : away)[index(j, i)];
     }
@@ -686,6 +708,8 @@ function makeHousing(d, target) {
         point,
         cross,
         fitted,
+        sideVertex,
+        facing,
         ...sleeveWidths(cells, n, layers, index, point, d.minFeature),
       };
     // For one-cell strips, measure the closest distance between opposite side
@@ -736,66 +760,171 @@ function makeHousing(d, target) {
           );
         }
       }
-    return { point, cross, fitted, stripMin, grow: new Set() };
+    return {
+      point,
+      cross,
+      fitted,
+      sideVertex,
+      facing,
+      stripMin,
+      grow: new Set(),
+    };
   }
   let surface = fitAndMeasure(),
     repairPasses = 0;
-  while (repairPasses < 8 && surface.grow.size) {
+  while (repairPasses < (refined ? 24 : 8) && surface.grow.size) {
     for (const cell of surface.grow) cells[cell] = 1;
     repairMask(cells, n, rows, 1);
     surface = fitAndMeasure();
     repairPasses++;
   }
-  const { point, cross, fitted, stripMin } = surface;
+  const { point, cross, fitted } = surface;
+  let { stripMin } = surface;
+  const lip = Math.max(2 * d.nozzle, 0.6, 0.4 * d.thickness);
+  const edgeOffsets = new Map();
+  function cellCorners(j, i) {
+    return [index(j, i), index(j + 1, i), index(j + 1, i + 1), index(j, i + 1)];
+  }
+  function materialNeighbors(j, i) {
+    return [
+      cells[index(j, i - 1)],
+      j < rows - 1 && cells[index(j + 1, i)],
+      cells[index(j, i + 1)],
+      j > 0 && cells[index(j - 1, i)],
+    ];
+  }
+  function alternate(chart) {
+    return (
+      cross(chart[0], chart[1], chart[2]) <= 0 ||
+      cross(chart[2], chart[3], chart[0]) <= 0
+    );
+  }
+  if (d.sidewall && d.edgeRelief && d.thickness - lip >= 0.2) {
+    // Expand the interior mouth of each cut. The outside lip stays on the
+    // original projection rays, and the cut widens only behind that lip.
+    for (let j = 0; j < rows; j++)
+      for (let i = 0; i < n; i++) {
+        if (!cells[index(j, i)]) continue;
+        const corners = cellCorners(j, i);
+        const neighbors = materialNeighbors(j, i);
+        for (let k = 0; k < 4; k++) {
+          const m = (k + 1) % 4;
+          if (
+            !neighbors[k] &&
+            !(k === 1 && j === rows - 1) &&
+            !(k === 3 && !j)
+          ) {
+            for (const [id, opposite] of [
+              [corners[k], corners[(k + 3) % 4]],
+              [corners[m], corners[(m + 1) % 4]],
+            ]) {
+              const p = fitted[id],
+                q = fitted[opposite];
+              const a = surface.facing[id],
+                b = surface.facing[opposite];
+              const fraction = Math.min(
+                0.32,
+                0.18 / Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]),
+              );
+              const delta = edgeOffsets.get(id) ?? [0, 0];
+              delta[0] += fraction * (q[0] - p[0]);
+              delta[1] += fraction * (q[1] - p[1]);
+              edgeOffsets.set(id, delta);
+            }
+          }
+        }
+      }
+  }
+  let flared = surface.facing;
+  if (edgeOffsets.size) {
+    // Retire local offsets wherever the original triangulation or the sampled
+    // ligaments would be compromised. The unchanged contour is always valid.
+    for (let pass = 0; pass < 8 && edgeOffsets.size; pass++) {
+      const inset = fitted.slice(),
+        inner = surface.facing.slice();
+      for (const [id, [dx, dy]] of edgeOffsets) {
+        const [x, y, z] = fitted[id];
+        inset[id] = [x + dx, y + dy, z];
+        inner[id] = surface.sideVertex(inset[id], id, d.thickness);
+      }
+      const protect = new Set();
+      for (let j = 0; j < rows; j++)
+        for (let i = 0; i < n; i++) {
+          if (!cells[index(j, i)]) continue;
+          const ids = cellCorners(j, i);
+          if (!ids.some((id) => edgeOffsets.has(id))) continue;
+          const chart = ids.map((id) => fitted[id]);
+          const q = ids.map((id) => inset[id]);
+          const k = alternate(chart) ? 1 : 0;
+          const neighbors = materialNeighbors(j, i);
+          for (let a = 0; a < 4; a++) {
+            if (neighbors[a]) continue;
+            const b = (a + 1) % 4;
+            // The inner opening must contain the outer lip's projection.
+            // Drop miters where the neighboring edges disagree on the direction.
+            for (const l of [a, b])
+              if (cross(chart[a], chart[b], q[l]) < -1e-10) protect.add(ids[l]);
+          }
+          for (const l of [k, k + 2]) {
+            const a = (l + 1) % 4,
+              b = (l + 2) % 4;
+            if (
+              cross(q[l], q[a], q[b]) <=
+              0.2 * cross(chart[l], chart[a], chart[b])
+            )
+              ids.forEach((id) => protect.add(id));
+          }
+        }
+      const widths = sleeveWidths(
+        cells,
+        n,
+        layers,
+        index,
+        (j, i, top) => (top ? inner[index(j, i)] : point(j, i, false)),
+        d.minFeature,
+        protect,
+      );
+      let removed = false;
+      for (const id of protect) if (edgeOffsets.delete(id)) removed = true;
+      if (!removed) {
+        flared = inner;
+        stripMin = widths.stripMin;
+        break;
+      }
+      if (pass === 7) edgeOffsets.clear();
+    }
+  }
   const bridgeWallQuads = [];
   const open = cells.reduce((a, v) => a + (1 - v), 0);
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < n; i++) {
       if (!cells[j * n + i]) continue;
-      const p = [
-        point(j, i, false),
-        point(j + 1, i, false),
-        point(j + 1, i + 1, false),
-        point(j, i + 1, false),
-      ];
-      const q = [
-        point(j, i, true),
-        point(j + 1, i, true),
-        point(j + 1, i + 1, true),
-        point(j, i + 1, true),
-      ];
-      const chart = d.sidewall
-        ? [
-            fitted[index(j, i)],
-            fitted[index(j + 1, i)],
-            fitted[index(j + 1, i + 1)],
-            fitted[index(j, i + 1)],
-          ]
-        : q;
+      const ids = cellCorners(j, i);
+      const p = ids.map((id) => point(Math.floor(id / n), id % n, false));
+      const q = ids.map((id) => flared[id]);
+      const chart = d.sidewall ? ids.map((id) => fitted[id]) : q;
       if (original[j * n + i] === 0)
         bridgeWallQuads.push(chart.flatMap((v) => [4 * v[0], 4 * v[1]]));
-      const alt =
-        cross(chart[0], chart[1], chart[2]) <= 0 ||
-        cross(chart[2], chart[3], chart[0]) <= 0;
+      const alt = alternate(chart);
       if (alt) builder.face(p[1], p[0], p[3], p[2]);
       else builder.face(p[0], p[3], p[2], p[1]);
       if (d.sidewall || j < rows - 1) {
         if (alt) builder.face(q[1], q[2], q[3], q[0]);
         else builder.face(...q);
       }
-      const blocked = [
-        cells[j * n + ((i + n - 1) % n)],
-        j < rows - 1 && cells[(j + 1) * n + i],
-        cells[j * n + ((i + 1) % n)],
-        j > 0 && cells[(j - 1) * n + i],
-      ];
+      const blocked = materialNeighbors(j, i);
       for (let k = 0; k < 4; k++)
         if (
           !blocked[k] &&
           !(d.sidewall && ((k === 1 && j === rows - 1) || (k === 3 && j === 0)))
         ) {
           const m = (k + 1) % 4;
-          builder.face(p[k], p[m], q[m], q[k]);
+          if (edgeOffsets.size) {
+            const a = surface.sideVertex(fitted[ids[k]], ids[k], lip);
+            const b = surface.sideVertex(fitted[ids[m]], ids[m], lip);
+            builder.face(p[k], p[m], b, a);
+            builder.face(a, b, q[m], q[k]);
+          } else builder.face(p[k], p[m], q[m], q[k]);
         }
     }
   const rim = d.depth - d.thickness;
@@ -831,6 +960,9 @@ function makeHousing(d, target) {
       zFar: d.zFar,
       wallRadius: d.wallRadius,
       repairPasses,
+      refined,
+      relievedEdges: edgeOffsets.size,
+      edgeLipMm: edgeOffsets.size ? lip : null,
       sectors: n,
       rows: layers,
       desired,
