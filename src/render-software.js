@@ -1,3 +1,4 @@
+import { irradianceLevels, sampleIrradiance } from "./wall-sampling.js";
 import {
   beamExponent,
   sourceSamples,
@@ -9,7 +10,7 @@ function clampByte(x) {
   return Math.max(0, Math.min(255, x * 255));
 }
 
-function shadeWall(pixels, camera, state) {
+function shadeWall(pixels, camera, state, levels) {
   const { width, height, right, up, normal, origin, perspectiveFactor, scale } =
     camera;
   const { illumination, project, view } = state;
@@ -43,26 +44,18 @@ function shadeWall(pixels, camera, state) {
         w = 1 - depth * perspectiveFactor;
       const px = origin[0] + (right[0] * u + up[0] * v) * w + depth * normal[0];
       const py = origin[1] + (right[1] * u + up[1] * v) * w + depth * normal[1];
-      const ix = (0.5 + px / (2 * extent)) * texWidth - 0.5,
-        iy = (0.5 - py / (2 * extent)) * texWidth - 0.5;
       let intensity = 0;
-      if (
-        led &&
-        ix >= 0 &&
-        ix < texWidth - 1 &&
-        iy >= 0 &&
-        iy < illumination.height - 1
-      ) {
-        const col = Math.floor(ix),
-          row = Math.floor(iy),
-          a = ix - col,
-          b = iy - row,
-          offset = row * texWidth + col;
-        const e =
-          (1 - b) * ((1 - a) * data[offset] + a * data[offset + 1]) +
-          b *
-            ((1 - a) * data[offset + texWidth] +
-              a * data[offset + texWidth + 1]);
+      if (led) {
+        const uf = 0.5 + px / (2 * extent),
+          vf = 0.5 - py / (2 * extent);
+        // Area of one screen pixel on the wall from the ray-plane Jacobian.
+        // sqrt(area) gives a rotation-independent isotropic sample footprint.
+        const incidence = Math.abs(normal[2] - tz * perspectiveFactor);
+        const footprint =
+          (Math.abs(w) * texWidth) /
+          (2 * extent * scale * Math.sqrt(Math.max(1e-8, incidence)));
+        const lod = footprint > 1 ? Math.log2(footprint) : 0;
+        const e = sampleIrradiance(levels, uf, vf, lod);
         intensity =
           1 - Math.exp(-29 * Math.sqrt(Math.max(0, e) * palette.exposure));
       }
@@ -288,14 +281,18 @@ function rasterMesh(item, camera, state, pixels, zBuffer) {
 }
 
 export function softwareBackend(context) {
-  let frame, zBuffer;
+  let frame, zBuffer, field, levels;
   return {
     paint(state, camera) {
       if (frame?.width !== camera.width || frame?.height !== camera.height) {
         frame = context.createImageData(camera.width, camera.height);
         zBuffer = new Float32Array(camera.width * camera.height);
       }
-      shadeWall(frame.data, camera, state);
+      if (!levels || field !== state.illumination) {
+        field = state.illumination;
+        levels = irradianceLevels(field);
+      }
+      shadeWall(frame.data, camera, state, levels);
       zBuffer.fill(-Infinity);
       for (const item of meshesForScene(state).sort(
         (a, b) => Number(a.transparent) - Number(b.transparent),
@@ -304,6 +301,7 @@ export function softwareBackend(context) {
       context.putImageData(frame, 0, 0);
     },
     dispose() {
+      field = levels = null;
       frame = null;
       zBuffer = null;
     },

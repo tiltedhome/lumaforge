@@ -176,7 +176,7 @@ export function createRenderer(canvas, { onToggle, onCameraChange } = {}) {
     const ratio =
       Math.min(
         window.devicePixelRatio || 1,
-        1.7,
+        active ? 1.7 : 2,
         Math.sqrt(maxPixels / (rect.width * rect.height)),
       ) * quality;
     const width = Math.max(1, Math.round(rect.width * ratio)),

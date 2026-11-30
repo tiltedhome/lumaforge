@@ -1,3 +1,4 @@
+import { wallResolution } from "./wall-sampling.js";
 import { prepareSurfaceLighting } from "./surface-light.js";
 import { buildGeometry, geometryDimensions } from "./geometry.js";
 import { createPattern } from "./patterns.js";
@@ -61,15 +62,16 @@ function simulate(design, light, resolution, samples) {
   return { illumination, analysis };
 }
 
-self.onmessage = ({ data: { project, precision, revision } }) => {
+self.onmessage = ({ data: { project, precision, revision, pixelDemand } }) => {
   try {
     const design = designFor(project);
     const { geometry, report } = design;
     const { emitterSize, beamAngle, brightness } = project;
     const light = { emitterSize, beamAngle, brightness };
-    const lightKey = JSON.stringify(light);
+    const resolution = wallResolution(pixelDemand);
+    const lightKey = JSON.stringify([light, resolution]);
     if (design.preview?.lightKey !== lightKey) {
-      design.preview = { lightKey, ...simulate(design, light, 384, 4) };
+      design.preview = { lightKey, ...simulate(design, light, resolution, 4) };
     }
     const { illumination, analysis } = design.preview;
     // Keep cached buffers attached. A subsequent precision request can present
@@ -84,7 +86,12 @@ self.onmessage = ({ data: { project, precision, revision } }) => {
     });
     if (!precision) return;
 
-    const final = simulate(design, light, 512, 16);
+    const final = simulate(
+      design,
+      light,
+      wallResolution(pixelDemand, true),
+      16,
+    );
     // The 4x4 quadrature has different sample locations from the 2x2 one.
     // Mixing both estimates would double-count portions of the emitting area.
     self.postMessage(

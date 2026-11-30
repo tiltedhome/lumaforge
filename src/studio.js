@@ -194,7 +194,11 @@ function schedule(immediate = false) {
         };
       }
       worker.busy = true;
-      worker.postMessage({ project, precision, revision });
+      const rect = $("#stage").getBoundingClientRect();
+      const pixelDemand =
+        Math.min(rect.width, rect.height) *
+        Math.min(2, window.devicePixelRatio || 1);
+      worker.postMessage({ project, precision, revision, pixelDemand });
     },
     immediate ? 0 : 90,
   );

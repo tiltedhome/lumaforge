@@ -224,3 +224,67 @@ test("only a visible LED path changes the radiance of an interior surface", asyn
     expect(readings.shielded).toBeLessThanOrEqual(1);
   }
 });
+
+test("small projected stripes retain their average wall lighting in both renderers", async ({
+  page,
+}, info) => {
+  test.skip(
+    info.project.name !== "desktop-chromium",
+    "Fixed GPU/software comparison",
+  );
+  await page.route("**/filter-fixture*", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: '<canvas style="display:block;width:128px;height:128px"></canvas>',
+    }),
+  );
+  for (const mode of ["webgl2", "software"]) {
+    await page.goto("filter-fixture?renderer=" + mode);
+    const result = await page.evaluate(async () => {
+      const { createRenderer } = await import("./src/renderer.js");
+      const renderer = createRenderer(document.querySelector("canvas"));
+      renderer.setCamera("front");
+      const project = { led: true, wallColor: "#404040", ambient: 0.3 };
+      const width = 1024;
+      async function read(striped) {
+        const intensity = 0.0005;
+        const field = Float32Array.from({ length: width * width }, (_, i) =>
+          striped ? (i % 2) * intensity * 2 : intensity,
+        );
+        renderer.update({
+          project,
+          view: "projection",
+          illumination: {
+            extent: 100,
+            width,
+            height: width,
+            data: field,
+            peak: intensity * (striped ? 2 : 1),
+          },
+        });
+        const image = new Image();
+        image.src = renderer.snapshot();
+        await image.decode();
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(image, 0, 0, 128, 128);
+        return ctx.getImageData(20, 20, 88, 88).data;
+      }
+      const reference = await read(false),
+        filtered = await read(true);
+      let maxError = 0,
+        mean = 0;
+      for (let i = 0; i < reference.length; i += 4) {
+        maxError = Math.max(maxError, Math.abs(reference[i] - filtered[i]));
+        mean += reference[i] / (reference.length / 4);
+      }
+      const backend = renderer.metrics.backend;
+      renderer.dispose();
+      return { backend, maxError, mean };
+    });
+    expect(result.backend).toBe(mode);
+    expect(result.mean).toBeGreaterThan(105);
+    expect(result.maxError).toBeLessThanOrEqual(2);
+  }
+});

@@ -1,3 +1,4 @@
+import { irradianceLevels } from "./wall-sampling.js";
 import { beamExponent } from "./surface-light.js";
 import { coat, lightColor, meshesForScene } from "./render-materials.js";
 
@@ -40,7 +41,7 @@ void main(){
   if(isWall>.5){
     vec2 uv=vec2(.5+p.x/(2.*extent),.5-p.y/(2.*extent));
     float irradiance=0.;
-    if(all(greaterThanEqual(uv,vec2(0))) && all(lessThanEqual(uv,vec2(1)))) irradiance=pow(texture(beam,uv).r,4.)*gain;
+    if(all(greaterThanEqual(uv,vec2(0))) && all(lessThanEqual(uv,vec2(1)))) irradiance=texture(beam,uv).r*gain;
     float speckle=hash(floor(p.xy*4.));
     float stone=fast>.5 ? .015+speckle*.024 : grain(p.xy*.36)*.023+grain(p.xy*.041)*.020+speckle*.024;
     vec3 wallBase=wall*(.34+.52*sqrt(ambient));
@@ -200,9 +201,7 @@ export function webglBackend(gl) {
     ].map((key) => [key, gl.getUniformLocation(program, key)]),
   );
   const buffers = new Map();
-  let previousGeometry,
-    previousLight,
-    peak = 1;
+  let previousGeometry, previousLight;
   const texture = gl.createTexture(),
     backdropKey = {};
   function upload(key, data, indices = null, visibility = null) {
@@ -274,28 +273,28 @@ export function webglBackend(gl) {
     const { geometry, illumination, project, view, settings } = state;
     if (illumination !== previousLight || previousLight === undefined) {
       previousLight = illumination ?? null;
-      const array = illumination?.data || illumination?.irradiance;
-      peak = illumination?.peak || 1;
-      const encoded = array
-        ? Uint8Array.from(array, (i) =>
-            Math.round(
-              255 * Math.pow(Math.min(1, Math.max(0, i / peak)), 0.25),
-            ),
-          )
-        : new Uint8Array([0]);
+      const levels = irradianceLevels(illumination);
       gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-      gl.texImage2D(
+      for (let level = 0; level < levels.length; level++) {
+        const { data, width, height } = levels[level];
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          level,
+          gl.R16F,
+          width,
+          height,
+          0,
+          gl.RED,
+          gl.FLOAT,
+          data,
+        );
+      }
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, levels.length - 1);
+      gl.texParameteri(
         gl.TEXTURE_2D,
-        0,
-        gl.R8,
-        illumination?.width || 1,
-        illumination?.height || 1,
-        0,
-        gl.RED,
-        gl.UNSIGNED_BYTE,
-        encoded,
+        gl.TEXTURE_MIN_FILTER,
+        gl.LINEAR_MIPMAP_LINEAR,
       );
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
@@ -314,7 +313,7 @@ export function webglBackend(gl) {
     gl.uniformMatrix4fv(uniform.camera, false, camera.matrix);
     const params = {
       extent: illumination?.extent || 160,
-      gain: project.led !== false && !model ? peak : 0,
+      gain: Number(project.led !== false && !model),
       ambient: palette.ambient,
       exposure: palette.exposure,
       isWall: 1,

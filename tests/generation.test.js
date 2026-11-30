@@ -56,7 +56,7 @@ test("precision publishes a real preview then refines the same solid, preserving
   );
   assert.deepEqual(
     [fast.illumination.width, refined.illumination.width],
-    [384, 512],
+    [512, 768],
   );
   assert.ok(fast.illumination.peak > 0 && refined.illumination.peak > 0);
   assert.deepEqual(
