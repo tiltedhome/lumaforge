@@ -1139,6 +1139,15 @@ function replaceProject(next) {
   syncUI();
   schedule(true);
 }
+function resetProject() {
+  const defaults = freshProject();
+  if (JSON.stringify(project) === JSON.stringify(defaults)) {
+    notify("This design already uses the defaults.");
+    return;
+  }
+  replaceProject(defaults);
+  notify("Design reset to defaults. Undo restores your changes.");
+}
 function projectDialog() {
   const b = modal("Project");
   const build = document.querySelector('meta[name="lumaforge-build"]')?.content;
@@ -1179,7 +1188,7 @@ function projectDialog() {
     }),
   );
   action(b, "New design", "Default settings", () => {
-    replaceProject(freshProject());
+    resetProject();
     $("#dialog").close();
   });
   action(b, "Find a setting", "Search inspector", settingsSearch);
@@ -1257,6 +1266,7 @@ $("#convert-rear").onclick = () => {
   }
 };
 $("#led").onclick = toggleLED;
+$("#reset-project").onclick = resetProject;
 $("#undo").onclick = () => historyMove(past, future);
 $("#redo").onclick = () => historyMove(future, past);
 $("#export").onclick = exportDialog;

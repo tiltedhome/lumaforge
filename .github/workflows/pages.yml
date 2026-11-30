@@ -77,6 +77,6 @@ jobs:
         env:
           PAGES_URL: ${{ steps.deployment.outputs.page_url }}
       - name: Verify the published studio on desktop and mobile
-        run: npm run test:browser -- --project=desktop-chromium --project=mobile-360 --grep 'wall illumination changes|opening an original project preserves|opening camera reveals physical cuts|wall reach responds to the physical throw|grayscale sleeve|light path opens the sidewall example|Moon phases|Sharper sidewall'
+        run: npm run test:browser -- --project=desktop-chromium --project=mobile-360 --grep 'wall illumination changes|opening an original project preserves|opening camera reveals physical cuts|wall reach responds to the physical throw|grayscale sleeve|light path opens the sidewall example|Moon phases|Sharper sidewall|Reset to defaults'
         env:
           PLAYWRIGHT_BASE_URL: ${{ steps.deployment.outputs.page_url }}

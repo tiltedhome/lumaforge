@@ -244,6 +244,12 @@ h3 {
   border-left: 1px solid var(--line);
   border-radius: 0;
 }
+.actionset #reset-project {
+  display: inline-block;
+  padding: 0 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
 .workbench {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(300px, 25%, 385px);
@@ -1113,6 +1119,13 @@ summary {
   }
   .actionset .iconbtn {
     min-width: 32px;
+  }
+  .actionset #reset-project {
+    min-width: 44px;
+    padding: 0 6px;
+  }
+  #reset-project span {
+    display: none;
   }
   .textbtn {
     min-height: 40px;

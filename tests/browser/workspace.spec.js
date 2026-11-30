@@ -54,6 +54,58 @@ test("mobile bottom sheet edits the active housing and returns to the projection
   await expect(page.locator("#scene")).toBeVisible();
 });
 
+test("Reset to defaults restores and saves the default design in one undoable action", async ({
+  page,
+}, info) => {
+  test.skip(
+    !["desktop-chromium", "mobile-360", "mobile-390"].includes(
+      info.project.name,
+    ),
+    "Reset controls on desktop and touch browsers",
+  );
+  const expectDesign = async (pattern, dimensions, led) => {
+    await expect(page.locator("h1")).toHaveText(pattern);
+    await expect(page.locator("#dimension")).toHaveText(dimensions);
+    await expect(page.locator("#led")).toHaveAttribute("aria-pressed", led);
+    await expect(page.locator("#stage")).not.toHaveClass(/loading/);
+    await expect(page.locator("#stage-error")).toBeHidden();
+  };
+  await page.goto("./");
+  await expect(page.locator("#views button")).toHaveCount(4);
+  const reset = page.getByRole("button", { name: "Reset to defaults" });
+  await expect(reset).toBeInViewport();
+  await page.getByRole("button", { name: "Project", exact: true }).click();
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: /Open project/ }).click();
+  await (
+    await chooser
+  ).setFiles({
+    name: "custom-design.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        version: 2,
+        lightExit: "side",
+        led: false,
+        shape: "square",
+        width: 102,
+        pattern: { id: "moon-phases", phase: 45 },
+      }),
+    ),
+  });
+  await expectDesign("Moon phases", "102 □ × 44 mm", "false");
+  await reset.click();
+  await expectDesign("Radial fan", "Ø 96 × 44 mm", "true");
+  await reset.click();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expectDesign("Moon phases", "102 □ × 44 mm", "false");
+  await page.getByRole("button", { name: "Redo", exact: true }).click();
+  await expectDesign("Radial fan", "Ø 96 × 44 mm", "true");
+  await expect(page.locator("#saved")).toHaveText("Saved locally");
+  await page.reload();
+  await expectDesign("Radial fan", "Ø 96 × 44 mm", "true");
+});
+
 test("opening an original project preserves rear exit and converting exposes the sidewall", async ({
   page,
 }, info) => {
